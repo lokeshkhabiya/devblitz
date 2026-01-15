@@ -8,3 +8,156 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+enum TestDifficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum ContestStatus {
+  DRAFT
+  UPCOMING
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum TestFileStatus {
+  NONE
+  QUEUED
+  GENERATING
+  READY
+  FAILED
+}
+
+enum PublishJobStatus {
+  PENDING
+  GENERATING
+  COMPLETED
+  FAILED
+}
+model Contest {
+  id             String            @id @default(cuid())
+  status         ContestStatus    @default(DRAFT)
+  name           String
+  description    String?
+  prdUrl         String?
+  prdText        String? @db.Text()
+  organizerId    String
+  rulesJson      Json? 
+  startDate      DateTime?
+  endDate        DateTime?
+  isTimed        Boolean        @default(false)
+  publishedAt    DateTime?
+  latestPublishJobId String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  organizer      User           @relation("Organizer", fields: [organizerId], references: [id])
+  chapters       Chapter[]
+  userContests   UserContest[]
+  publishJobs    ContestPublishJob[]
+}
+
+model Chapter {
+  id             String            @id @default(cuid())
+  contestId      String
+  name           String         
+  uuid           String         @unique 
+  order          Int            
+  description    String?
+  totalTests     Int
+  minPassThreshold Int          @default(80) // eg: 8/10
+  testFileS3Key  String?       
+  testFileHash   String?        // SHA-256 hash of the file content
+  testFileStatus TestFileStatus @default(NONE)
+  testFileError  String?  @db.Text()
+  testFileVersion Int            @default(0)
+  expectations   String?  @db.Text()  // Detailed expectations (e.g., "Validate JWT auth, ensure 401 on invalid token")
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  // Relations
+  contest        Contest        @relation(fields: [contestId], references: [id])
+  tests          Test[]
+}
+
+model ContestPublishJob {
+  id             String            @id @default(cuid())
+  contestId      String
+  status         PublishJobStatus @default(PENDING)
+  totalChapters  Int            @default(0)
+  completedChapters Int            @default(0)
+  failedChapters Int            @default(0)
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  lastError      String?  @db.Text()
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  // Relations
+  contest        Contest        @relation(fields: [contestId], references: [id])
+  @@index([contestId])
+  @@index([status])
+}
+
+model Test {
+  id             String            @id @default(cuid())
+  chapterId      String
+  description    String         
+  points         Int            @default(10)
+  difficulty     TestDifficulty @default(MEDIUM)
+  isLockedOnFail Boolean        @default(true)
+  unlockCost     Int            @default(5)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  // Relations
+  chapter        Chapter        @relation(fields: [chapterId], references: [id])
+  testResults    TestResult[]
+}
+
+model UserContest {
+  id             String            @id @default(cuid())
+  userId         String
+  contestId      String
+  totalPoints    Int            @default(0)
+  currentChapter Int            @default(1) // Current chapter order
+  completedAt    DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  // Relations
+  user           User           @relation(fields: [userId], references: [id])
+  contest        Contest        @relation(fields: [contestId], references: [id])
+  testResults    TestResult[]
+}
+
+model TestResult {
+  id               String      @id @default(cuid())
+  userContestId    String
+  testId           String
+  passed           Boolean  @default(false)
+  pointsEarned     Int      @default(0)
+  attempts         Int      @default(1) 
+  failureDetails   String? 
+  viewed           Boolean  @default(false)
+  timestamp        DateTime @default(now())
+
+  // Relations
+  userContest      UserContest @relation(fields: [userContestId], references: [id])
+  test             Test        @relation(fields: [testId], references: [id])
+}
+
+model LeaderboardEntry {
+  id             String      @id @default(cuid())
+  contestId      String
+  userId         String
+  totalPoints    Int
+  rank           Int
+  updatedAt      DateTime @updatedAt
+
+  @@unique([contestId, userId])
+  @@map("leaderboard_entry")
+}

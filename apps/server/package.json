@@ -1,5 +1,5 @@
 {
-  "name": "server",
+  "name": "@devblitz-v1/server",
   "type": "module",
   "main": "src/index.ts",
   "scripts": {
@@ -10,13 +10,27 @@
     "start": "node dist/index.js"
   },
   "dependencies": {
+    "@ai-sdk/gateway": "^3.0.13",
+    "@ai-sdk/openai": "^3.0.7",
+    "@aws-sdk/client-s3": "^3.966.0",
+    "@aws-sdk/s3-request-presigner": "^3.966.0",
     "@devblitz-v1/auth": "workspace:*",
     "@devblitz-v1/db": "workspace:*",
     "@devblitz-v1/env": "workspace:*",
+    "@mendable/firecrawl-js": "^4.10.0",
+    "@smithy/hash-stream-node": "^4.2.8",
+    "@types/aws-sdk": "^2.7.4",
+    "@types/multer": "^2.0.0",
+    "ai": "^6.0.27",
+    "aws-sdk": "^2.1693.0",
     "better-auth": "catalog:",
+    "bullmq": "^5.66.5",
     "cors": "^2.8.5",
     "dotenv": "catalog:",
     "express": "^5.1.0",
+    "ioredis": "^5.9.1",
+    "multer": "^2.0.2",
+    "pdf-parse": "^2.4.5",
     "zod": "catalog:"
   },
   "devDependencies": {

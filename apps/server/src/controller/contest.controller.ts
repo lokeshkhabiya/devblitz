@@ -1,0 +1,923 @@
+import { testGenerationQueue } from "@/queue/test-generation.queue";
+import { generateContestChapters, generateContestRules } from "@/services/agent.service";
+import { presignDownload } from "@/services/s3.service";
+import { parsePRDDocument, scrape } from "@/services/scrape.service";
+import { createContestSchema, updateContestSchema } from "@/utils/types";
+import prisma from "@devblitz-v1/db";
+import type { Request, Response } from "express";
+
+const createContest = async (req: Request, res: Response) => {
+    try {
+        const { id: organizer_id } = req.user;
+        const prdFile = req.file;
+
+        const { success, error, data } = createContestSchema.safeParse(
+            req.body
+        );
+
+        if (!success) {
+            return res.status(400).json({
+                success: false,
+                message: error?.message || "Invalid request body",
+            });
+        }
+
+        const { name, description, prdUrl, startDate, endDate, isTimed } = data;
+
+        if (!prdFile && !prdUrl) {
+            return res.status(400).json({
+                success: false,
+                message: "PRD file or PRD URL is required",
+            });
+        }
+
+        let prdText: string | undefined;
+
+        if (prdUrl) {
+            const prdContent = await scrape(prdUrl);
+            prdText = prdContent;
+        }
+
+        if (prdFile) {
+            const prdContent = await parsePRDDocument(prdFile.buffer);
+            prdText = prdContent;
+        }
+
+        if (!prdText) {
+            return res.status(400).json({
+                success: false,
+                message: "Failed to parse PRD document",
+            });
+        }
+
+        const now = new Date();
+
+        if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
+            return res.status(400).json({
+                success: false,
+                message:
+                    "Start date must be before end date and not in the past",
+            });
+        }
+
+        if (startDate && new Date(startDate) < now) {
+            return res.status(400).json({
+                success: false,
+                message: "Start date must be in the future",
+            });
+        }
+
+        const contest = await prisma.contest.create({
+            data: {
+                name,
+                description,
+                prdUrl,
+                prdText,
+                organizerId: organizer_id,
+                startDate,
+                endDate,
+                isTimed: isTimed === "true" ? true : false,
+                status: "DRAFT",
+            },
+        });
+
+        const rules = await generateContestRules(
+            prdText,
+            name,
+            description
+        );
+
+        const chapters = await generateContestChapters(
+            rules,
+            prdText,
+            name,
+            description
+        );
+
+        let finalData = [];
+
+        for (const chapter of chapters.chapters) {
+            const chapterData = await prisma.chapter.create({
+                data: {
+                    contestId: contest.id,
+                    name: chapter.name,
+                    description: chapter.description,
+                    uuid: crypto.randomUUID(),
+                    order: chapter.order,
+                    totalTests: chapter.totalTests,
+                    minPassThreshold: chapter.minPassThreshold,
+                    tests: {
+                        createMany: {
+                            data: chapter.tests.map((test) => ({
+                                description: test.description,
+                                points: test.points,
+                                difficulty: test.difficulty,
+                            })),
+                        },
+                    },
+                },
+            });
+
+            finalData.push(chapterData);
+        }
+        
+        return res.status(200).json({
+            success: true,
+            message: "Contest created successfully",
+            data: {
+                chapters: finalData,
+                rules: rules
+            },
+        });
+    } catch (error) {
+        console.error("Error while creating contest:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error",
+        });
+    }
+};
+
+const getContest = async (req: Request, res: Response) => {
+    try {
+        const { id } = req.params;
+        const { id: organizer_id } = req.user;
+
+        const contest = await prisma.contest.findUnique({
+            where: {
+                id: id as string,
+                organizerId: organizer_id,
+            },
+            include: {
+                chapters: {
+                    include: {
+                        tests: true,
+                    },
+                },
+            },
+        });
+
+        if (!contest) {
+            return res.status(404).json({
+                success: false,
+                message: "Contest not found",
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Contest fetched successfully",
+            data: contest,
+        });
+    } catch (error) {
+        console.error("Error while getting contest:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error",
+        });
+    }
+};
+
+const updateContest = async (req: Request, res: Response) => {
+    try {
+        const { id } = req.params;
+        const { id: organizer_id } = req.user;
+
+        const { success, error, data } = updateContestSchema.safeParse(
+            req.body
+        );
+
+        if (!success) {
+            return res.status(400).json({
+                success: false,
+                message: error?.message || "Invalid request body",
+            });
+        }
+
+        const existingContest = await prisma.contest.findUnique({
+            where: {
+                id: id as string,
+                organizerId: organizer_id,
+            },
+            include: {
+                chapters: {
+                    include: {
+                        tests: true,
+                    },
+                },
+            },
+        });
+
+        if (!existingContest) {
+            return res.status(404).json({
+                success: false,
+                message:
+                    "Contest not found or you don't have permission to update it",
+            });
+        }
+
+        if (data.startDate && data.endDate) {
+            if (new Date(data.startDate) > new Date(data.endDate)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Start date must be before end date",
+                });
+            }
+        }
+
+        const contestUpdateData: any = {};
+        if (data.name !== undefined) contestUpdateData.name = data.name;
+        if (data.description !== undefined)
+            contestUpdateData.description = data.description;
+        if (data.prdUrl !== undefined) contestUpdateData.prdUrl = data.prdUrl;
+        if (data.startDate !== undefined)
+            contestUpdateData.startDate = new Date(data.startDate);
+        if (data.endDate !== undefined)
+            contestUpdateData.endDate = new Date(data.endDate);
+        if (data.isTimed !== undefined)
+            contestUpdateData.isTimed = data.isTimed === "true" ? true : false;
+        if (data.status !== undefined) contestUpdateData.status = data.status;
+
+
+        const updatedContest = await prisma.$transaction(async (tx) => {
+            const contest = await tx.contest.update({
+                where: { id: id as string },
+                data: contestUpdateData,
+            });
+
+            if (data.chapters && data.chapters.length > 0) {
+                const existingChapterIds = existingContest.chapters.map(
+                    (ch) => ch.id
+                );
+                const updatedChapterIds = data.chapters.map((ch) => ch.id);
+
+                const chaptersToDelete = existingChapterIds.filter(
+                    (chId) => !updatedChapterIds.includes(chId)
+                );
+
+                if (chaptersToDelete.length > 0) {
+                    await tx.chapter.deleteMany({
+                        where: {
+                            id: { in: chaptersToDelete },
+                            contestId: contest.id,
+                        },
+                    });
+                }
+
+                for (const chapterData of data.chapters) {
+                    const existingChapter = existingContest.chapters.find(
+                        (ch) => ch.id === chapterData.id
+                    );
+
+                    if (existingChapter) {
+                        await tx.chapter.update({
+                            where: { id: chapterData.id },
+                            data: {
+                                name: chapterData.name,
+                                description: chapterData.description,
+                                order: chapterData.order,
+                                totalTests: chapterData.totalTests,
+                                minPassThreshold: chapterData.minPassThreshold,
+                            },
+                        });
+
+                        const existingTestIds = existingChapter.tests.map(
+                            (t) => t.id
+                        );
+                        const updatedTestIds = chapterData.tests.map(
+                            (t) => t.id
+                        );
+
+                        const testsToDelete = existingTestIds.filter(
+                            (testId) => !updatedTestIds.includes(testId)
+                        );
+
+                        if (testsToDelete.length > 0) {
+                            await tx.test.deleteMany({
+                                where: {
+                                    id: { in: testsToDelete },
+                                    chapterId: chapterData.id,
+                                },
+                            });
+                        }
+
+                        for (const testData of chapterData.tests) {
+                            const existingTest = existingChapter.tests.find(
+                                (t) => t.id === testData.id
+                            );
+
+                            if (existingTest) {
+                                await tx.test.update({
+                                    where: { id: testData.id },
+                                    data: {
+                                        description: testData.description,
+                                        points: testData.points,
+                                        difficulty: testData.difficulty,
+                                    },
+                                });
+                            } else {
+                                await tx.test.create({
+                                    data: {
+                                        chapterId: chapterData.id,
+                                        description: testData.description,
+                                        points: testData.points,
+                                        difficulty: testData.difficulty,
+                                    },
+                                });
+                            }
+                        }
+                    } else {
+                        await tx.chapter.create({
+                            data: {
+                                contestId: contest.id,
+                                name: chapterData.name,
+                                description: chapterData.description,
+                                uuid: crypto.randomUUID(),
+                                order: chapterData.order,
+                                totalTests: chapterData.totalTests,
+                                minPassThreshold: chapterData.minPassThreshold,
+                                tests: {
+                                    createMany: {
+                                        data: chapterData.tests.map((test) => ({
+                                            description: test.description,
+                                            points: test.points,
+                                            difficulty: test.difficulty,
+                                        })),
+                                    },
+                                },
+                            },
+                        });
+                    }
+                }
+            }
+
+            return await tx.contest.findUnique({
+                where: { id: contest.id },
+                include: {
+                    chapters: {
+                        include: {
+                            tests: true,
+                        },
+                        orderBy: {
+                            order: "asc",
+                        },
+                    },
+                },
+            });
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: "Contest updated successfully",
+            data: updatedContest,
+        });
+    } catch (error) {
+        console.error("Error while updating contest:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error",
+        });
+    }
+};
+
+const deleteContest = async (req: Request, res: Response) => {
+    try {
+        const { id } = req.params;
+        const { id: organizer_id } = req.user;
+
+        const contest = await prisma.contest.findUnique({
+            where: { id: id as string, organizerId: organizer_id },
+        });
+
+        if (!contest) {
+            return res.status(404).json({
+                success: false,
+                message:
+                    "Contest not found or you don't have permission to delete it",
+            });
+        }
+
+        await prisma.contest.delete({
+            where: { id: id as string, organizerId: organizer_id },
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: "Contest deleted successfully",
+        });
+    } catch (error) {
+        console.error("Error while deleting contest:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error",
+        });
+    }
+};
+
+const publishContest = async (req: Request, res: Response) => {
+    try {
+        const { id } = req.params;
+        const { id: organizer_id } = req.user;
+
+        const contest = await prisma.contest.findUnique({
+            where: { id: id as string, organizerId: organizer_id },
+            include: {
+                chapters: {
+                    include: {
+                        tests: true,
+                    },
+                    orderBy: {
+                        order: "asc",
+                    },
+                },
+            },
+        });
+
+        if (!contest) {
+            return res.status(404).json({
+                success: false,
+                message:
+                    "Contest not found or you don't have permission to publish it",
+            });
+        }
+
+        if (!contest.chapters || contest.chapters.length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Contest has no chapters",
+            });
+        }
+
+        const chapterWithoutTests = contest.chapters.filter(
+            (ch) => !ch.tests || ch.tests.length === 0
+        );
+
+        if (chapterWithoutTests.length > 0) {
+            return res.status(400).json({
+                success: false,
+                message: `Chapters without tests: ${chapterWithoutTests
+                    .map((ch) => ch.name)
+                    .join(", ")}`,
+            });
+        }
+
+
+        const publishJob = await prisma.$transaction(async (tx) => {
+            await tx.chapter.updateMany({
+                where: {
+                    contestId: contest.id as string,
+                },
+                data: {
+                    testFileVersion: { increment: 1 },
+                    testFileStatus: "QUEUED",
+                    testFileError: null,
+                },
+            });
+
+
+            // publish new job
+            const job = await tx.contestPublishJob.create({
+                data: {
+                    contestId: contest.id as string,
+                    status: "GENERATING",
+                    totalChapters: contest.chapters.length,
+                    startedAt: new Date(),
+                },
+            });
+
+            // update contest
+            await tx.contest.update({
+                where: {
+                    id: contest.id as string,
+                },
+                data: {
+                    publishedAt: new Date(),
+                    latestPublishJobId: job.id,
+                },
+            });
+
+            return job;
+        });
+
+        // Fetch updated chapters to get the correct testFileVersion after increment
+        const updatedChapters = await prisma.chapter.findMany({
+            where: {
+                contestId: contest.id as string,
+            },
+            select: {
+                id: true,
+                uuid: true,
+                testFileVersion: true,
+            },
+            orderBy: {
+                order: "asc",
+            },
+        });
+
+        if (!updatedChapters.length) {
+            return res.status(500).json({
+                success: false,
+                message: "Failed to fetch updated chapters",
+            });
+        }
+
+        const testFileVersion = updatedChapters[0]?.testFileVersion ?? 1;
+
+        console.log(`[Publish] Contest ${contest.id} has ${updatedChapters.length} chapters to process`);
+
+        const BATCH_SIZE = 5;
+        const chapterBatches: {
+            ids: string[];
+            uuids: string[];
+        }[] = [];
+
+        for (let i = 0; i < updatedChapters.length; i += BATCH_SIZE) {
+            const slice = updatedChapters.slice(i, i + BATCH_SIZE);
+            chapterBatches.push({
+                ids: slice.map((ch) => ch.id),
+                uuids: slice.map((ch) => ch.uuid),
+            });
+        }
+
+        console.log(`[Publish] Created ${chapterBatches.length} batches for queue`);
+
+        for (const batch of chapterBatches) {
+            console.log(`[Publish] Adding batch with ${batch.ids.length} chapters to queue`);
+            await testGenerationQueue.add("chapter-batch", {
+                publishJobId: publishJob.id,
+                contestId: contest.id,
+                chapterIds: batch.ids,
+                chapterUuids: batch.uuids,
+                testFileVersion,
+                contextPackRef: null,
+            });
+        }
+
+        return res.status(202).json({
+            success: true,
+            message:
+                "Contest published successfully. Test files are being generated.",
+            data: {
+                contestId: contest.id,
+                publishJobId: publishJob.id,
+                status: "GENERATING",
+                totalChapters: contest.chapters.length,
+                completedChapters: 0,
+                failedChapters: 0,
+            },
+        });
+    } catch (error) {
+        console.error("Error while publishing contest:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error",
+        });
+    }
+};
+
+const getPublishStatus = async (req: Request, res: Response) => {
+    try {
+        const { id } = req.params;
+        const { id: organizer_id } = req.user;
+
+        const contest = await prisma.contest.findUnique({
+            where: {
+                id: id as string,
+                organizerId: organizer_id,
+            },
+            include: {
+                chapters: {
+                    select: {
+                        id: true,
+                        uuid: true,
+                        name: true,
+                        order: true,
+                        testFileStatus: true,
+                        testFileError: true,
+                    },
+                    orderBy: {
+                        order: "asc",
+                    },
+                },
+                publishJobs: {
+                    orderBy: {
+                        createdAt: "desc",
+                    },
+                    take: 1,
+                },
+            },
+        });
+
+        if (!contest) {
+            return res.status(404).json({
+                success: false,
+                message: "Contest not found",
+            });
+        }
+
+        const latestJob = contest.publishJobs[0] || null;
+
+        // aggregate chapter statuses
+        const chapterStatuses = contest.chapters.reduce((acc, ch) => {
+            acc[ch.testFileStatus] = (acc[ch.testFileStatus] || 0) + 1;
+            return acc;
+        }, {} as Record<string, number>);
+
+        if (contest.publishJobs[0]?.status === "COMPLETED") {
+            await prisma.contest.update({
+                where: {
+                    id: contest.id
+                },
+                data: {
+                    status: "UPCOMING"
+                }
+            })
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Publish status fetched successfully",
+            data: {
+                contestId: contest.id,
+                publishedAt: contest.publishedAt,
+                publishJob: latestJob
+                    ? {
+                          id: latestJob.id,
+                          status: latestJob.status,
+                          totalChapters: latestJob.totalChapters,
+                          completedChapters: latestJob.completedChapters,
+                          failedChapters: latestJob.failedChapters,
+                          startedAt: latestJob.startedAt,
+                          finishedAt: latestJob.finishedAt,
+                          lastError: latestJob.lastError,
+                      }
+                    : null,
+                chapterStatuses,
+                chapters: contest.chapters.map((ch) => ({
+                    id: ch.id,
+                    uuid: ch.uuid,
+                    name: ch.name,
+                    order: ch.order,
+                    testFileStatus: ch.testFileStatus,
+                    testFileError: ch.testFileError,
+                })),
+            },
+        });
+    } catch (error) {
+        console.error("Error while getting publish status:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error",
+        });
+    }
+};
+
+const joinContest = async (req: Request, res: Response) => {
+    try {
+        const { id } = req.params;
+        const { id: participant_id } = req.user;
+
+        const contest = await prisma.contest.findUnique({
+            where: {
+                id: id as string,
+                status: "UPCOMING",
+                startDate: { lte: new Date() },
+            },
+        });
+
+        if (!contest) {
+            return res.status(404).json({
+                success: false,
+                message: "Contest not found",
+            });
+        }
+
+        const userContest = await prisma.userContest.create({
+            data: {
+                userId: participant_id,
+                contestId: id as string,
+            },
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: "Contest joined successfully",
+            data: userContest,
+        });
+    } catch (error) {
+        console.error("Error while joining contest:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error",
+        });
+    }
+};
+
+const getChapterTestFile = async (req: Request, res: Response) => {
+    try {
+        const { uuid } = req.params; 
+        const { id: participant_id } = req.user; 
+
+        const chapter = await prisma.chapter.findUnique({
+            where: {
+                uuid: uuid as string 
+            },
+            include: {
+                contest: {
+                    include: {
+                        userContests: {
+                            where: {
+                                userId: participant_id
+                            }
+                        }
+                    }
+                }
+            }
+        })
+
+        if (!chapter) {
+            return res.status(404).json({
+                success: false, 
+                message: "Chapter not found"
+            })
+        }
+
+        if (!chapter.contest.userContests.length) {
+            return res.status(403).json({
+                success: false, 
+                message: "you must join the contest to access test files"
+            })
+        }
+
+        if (chapter.testFileStatus !== "READY") {
+            return res.status(409).json({
+                success: false, 
+                message: `Test file is not ready yet. Status: ${chapter.testFileStatus}`,
+                data: {
+                    status: chapter.testFileStatus,
+                    error: chapter.testFileError
+                }
+            });
+        }
+
+        if (!chapter.testFileS3Key) {
+            return res.status(404).json({
+                success: false, 
+                message: "Test file not found in storage"
+            })
+        }
+
+        const { url, expiresIn } = await presignDownload({
+            key: chapter.testFileS3Key,
+            expiresIn: 3600, 
+            responseContentType: "text/typescript", 
+            responseContentDisposition: `attachment; filename=chapter-${chapter.uuid}-tests.test.ts`
+        });
+
+        return res.status(200).json({
+            success: true, 
+            message: "test file download url generated",
+            data: {
+                downloadUrl: url, 
+                hash: chapter.testFileHash,
+                contentType: "text/typescript",
+                expiresIn, 
+                chapterUuid: chapter.uuid, 
+                chapterName: chapter.name
+            }
+        });
+
+    } catch (error) {
+        console.error("Error while getting chapter test files:", error);
+        return res.status(500).json({
+            success: false, 
+            message: "Internal server error"
+        })
+    }
+}
+
+const retryPublish = async (req: Request, res: Response) => {
+    try {
+        const { id } = req.params;
+        const { id: organizer_id } = req.user;
+
+        const contest = await prisma.contest.findUnique({
+            where: { id: id as string, organizerId: organizer_id },
+            include: {
+                chapters: {
+                    where: {
+                        testFileStatus: { in: ["QUEUED", "FAILED"] },
+                    },
+                    select: {
+                        id: true,
+                        uuid: true,
+                        testFileVersion: true,
+                    },
+                    orderBy: {
+                        order: "asc",
+                    },
+                },
+            },
+        });
+
+        if (!contest) {
+            return res.status(404).json({
+                success: false,
+                message: "Contest not found",
+            });
+        }
+
+        if (contest.chapters.length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: "No chapters need retrying - all are READY or GENERATING",
+            });
+        }
+
+        // Reset chapters to QUEUED
+        await prisma.chapter.updateMany({
+            where: {
+                id: { in: contest.chapters.map(c => c.id) },
+            },
+            data: {
+                testFileStatus: "QUEUED",
+                testFileError: null,
+            },
+        });
+
+        const testFileVersion = contest.chapters[0]?.testFileVersion ?? 1;
+
+        // Create batches and add to queue
+        const BATCH_SIZE = 5;
+        const chapterBatches: { ids: string[]; uuids: string[] }[] = [];
+
+        for (let i = 0; i < contest.chapters.length; i += BATCH_SIZE) {
+            const slice = contest.chapters.slice(i, i + BATCH_SIZE);
+            chapterBatches.push({
+                ids: slice.map((ch) => ch.id),
+                uuids: slice.map((ch) => ch.uuid),
+            });
+        }
+
+        // Get or create publish job
+        let publishJob = await prisma.contestPublishJob.findFirst({
+            where: {
+                contestId: contest.id,
+                status: "GENERATING",
+            },
+        });
+
+        if (!publishJob) {
+            publishJob = await prisma.contestPublishJob.create({
+                data: {
+                    contestId: contest.id,
+                    status: "GENERATING",
+                    totalChapters: contest.chapters.length,
+                    startedAt: new Date(),
+                },
+            });
+        }
+
+        console.log(`[Retry] Re-queuing ${contest.chapters.length} chapters in ${chapterBatches.length} batches`);
+
+        for (const batch of chapterBatches) {
+            await testGenerationQueue.add("chapter-batch", {
+                publishJobId: publishJob.id,
+                contestId: contest.id,
+                chapterIds: batch.ids,
+                chapterUuids: batch.uuids,
+                testFileVersion,
+                contextPackRef: null,
+            });
+        }
+
+        return res.status(202).json({
+            success: true,
+            message: `Retrying ${contest.chapters.length} chapters`,
+            data: {
+                contestId: contest.id,
+                publishJobId: publishJob.id,
+                chaptersRetried: contest.chapters.length,
+                batchesCreated: chapterBatches.length,
+            },
+        });
+    } catch (error) {
+        console.error("Error while retrying publish:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error",
+        });
+    }
+};
+
+export const contestController = {
+    createContest,
+    getContest,
+    updateContest,
+    publishContest,
+    deleteContest,
+    joinContest,
+    getPublishStatus,
+    getChapterTestFile,
+    retryPublish
+};

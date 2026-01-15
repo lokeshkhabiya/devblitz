@@ -1,9 +1,14 @@
 import { env } from "@devblitz-v1/env/server";
-import { PrismaPg } from "@prisma/adapter-pg";
-
 import { PrismaClient } from "../prisma/generated/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { Pool } from "pg";
 
-const adapter = new PrismaPg({ connectionString: env.DATABASE_URL });
+// Create a connection pool
+const pool = new Pool({
+  connectionString: env.DATABASE_URL, // Pooled URL for runtime
+});
+
+const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });
 
 export default prisma;
