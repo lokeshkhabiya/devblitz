@@ -1,0 +1,32 @@
+{
+  "name": "@devblitz-v1/db",
+  "type": "module",
+  "exports": {
+    ".": {
+      "default": "./src/index.ts"
+    },
+    "./*": {
+      "default": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "db:push": "prisma db push",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:studio": "prisma studio"
+  },
+  "dependencies": {
+    "@devblitz-v1/env": "workspace:*",
+    "@prisma/adapter-pg": "^7.1.0",
+    "@prisma/client": "catalog:",
+    "dotenv": "catalog:",
+    "pg": "^8.16.3",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@devblitz-v1/config": "workspace:*",
+    "@types/pg": "^8.15.6",
+    "prisma": "^7.1.0",
+    "typescript": "catalog:"
+  }
+}
