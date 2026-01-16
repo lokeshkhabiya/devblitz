@@ -8,8 +8,9 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
-const REGION = env.AWS_REGION;
-const FORCE_PATH_STYLE = env.AWS_FORCE_PATH_STYLE;
+const REGION = env.AWS_REGION; // Set to 'auto' for Cloudflare R2
+const ENDPOINT = env.AWS_ENDPOINT; // Set to 'https://<your-account-id>.r2.cloudflarestorage.com' for Cloudflare R2
+const FORCE_PATH_STYLE = env.AWS_FORCE_PATH_STYLE === true;
 const BUCKET = env.AWS_BUCKET_NAME;
 
 type PresignUploadInput = {
@@ -17,7 +18,7 @@ type PresignUploadInput = {
     contentType: string;
     expiresIn?: number;
     maxBytes?: number;
-    isEncrypted?: boolean;
+    // Note: Cloudflare R2 encrypts data at rest by default, so encryption parameter is not needed
 };
 
 type PresignDownloadInput = {
@@ -29,7 +30,8 @@ type PresignDownloadInput = {
 
 export const s3 = new S3Client({
     region: REGION,
-    forcePathStyle: FORCE_PATH_STYLE || undefined,
+    endpoint: ENDPOINT,
+    forcePathStyle: FORCE_PATH_STYLE,
     credentials:
         env.AWS_ACCESS_KEY_ID && env.AWS_SECRET_ACCESS_KEY
             ? {
@@ -43,20 +45,15 @@ export async function presignUpload({
     key,
     contentType,
     expiresIn = 60,
-    isEncrypted = false,
 }: PresignUploadInput) {
-    let commandParams: any = {
+    // Cloudflare R2 encrypts data at rest by default
+    // ServerSideEncryption parameter is not supported/needed for R2
+    const commandParams: any = {
         Bucket: BUCKET,
         Key: key,
         ContentType: contentType,
     };
-
-    if (isEncrypted) {
-        commandParams.ServerSideEncryption = "AES256";
-    }
-
     const command = new PutObjectCommand(commandParams);
-
     const url = await getSignedUrl(s3, command, { expiresIn });
     return { url, key, bucket: BUCKET, region: REGION, expiresIn };
 }
@@ -75,9 +72,7 @@ export async function presignDownload({
         getParams.ResponseContentType = responseContentType;
     if (responseContentDisposition)
         getParams.ResponseContentDisposition = responseContentDisposition;
-
     const command = new GetObjectCommand(getParams);
-
     const url = await getSignedUrl(s3, command, { expiresIn });
     return { url, key, bucket: BUCKET, region: REGION, expiresIn };
 }

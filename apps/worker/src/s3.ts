@@ -1,19 +1,19 @@
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
-import { join } from "path"
 import { env } from "@devblitz-v1/env/server";
-import { mkdir, writeFile } from "fs";
 
-const LOCAL_STORAGE_DIR = process.env.TEST_FILES_STORAGE_DIR || join(process.cwd(), "generated-tests");
-
-
-
-
+// Cloudflare R2 configuration
+// REGION should be set to 'auto' for Cloudflare R2
+// ENDPOINT should be set to 'https://<your-account-id>.r2.cloudflarestorage.com' for Cloudflare R2
+// FORCE_PATH_STYLE should be true for R2 (defaults to true in env)
 const REGION = env.AWS_REGION;
+const ENDPOINT = env.AWS_ENDPOINT;
+const FORCE_PATH_STYLE = env.AWS_FORCE_PATH_STYLE === true;
 const BUCKET = env.AWS_BUCKET_NAME;
 
 export const s3 = new S3Client({
 	region: REGION,
-	forcePathStyle: env.AWS_FORCE_PATH_STYLE || undefined,
+	endpoint: ENDPOINT,
+	forcePathStyle: FORCE_PATH_STYLE,
 	credentials:
 		env.AWS_ACCESS_KEY_ID && env.AWS_SECRET_ACCESS_KEY
 			? {
@@ -23,68 +23,26 @@ export const s3 = new S3Client({
 			: undefined,
 });
 
-// export async function uploadTestFileToS3(params: {
-// 	contestId: string;
-// 	chapterUuid: string;
-// 	version: number;
-// 	content: string;
-// }) {
-// 	const { contestId, chapterUuid, version, content } = params;
-
-// 	const key = `contests/${contestId}/chapters/${chapterUuid}/v${version}/tests.test.ts`;
-
-// 	const command = new PutObjectCommand({
-// 		Bucket: BUCKET,
-// 		Key: key,
-// 		Body: content,
-// 		ContentType: "text/typescript",
-// 	});
-
-// 	await s3.send(command);
-// 	return key;
-// }
-
-// local
-
 export async function uploadTestFileToS3(params: {
-    contestId: string;
-    chapterUuid: string;
-    version: number;
-    content: string;
+	contestId: string;
+	chapterUuid: string;
+	version: number;
+	content: string;
 }) {
-    const { contestId, chapterUuid, version, content } = params;
+	const { contestId, chapterUuid, version, content } = params;
 
-    // Create directory structure: generated-tests/contests/{contestId}/chapters/{chapterUuid}/v{version}/
-    const dirPath = join(
-        LOCAL_STORAGE_DIR,
-        "contests",
-        contestId,
-        "chapters",
-        chapterUuid,
-        `v${version}`
-    );
+	const key = `contests/${contestId}/chapters/${chapterUuid}/v${version}/tests.test.ts`;
 
-    await new Promise<void>((resolve, reject) => {
-        mkdir(dirPath, { recursive: true }, (err) => {
-            if (err) reject(err);
-            else resolve();
-        });
-    });
+	const command = new PutObjectCommand({
+		Bucket: BUCKET,
+		Key: key,
+		Body: content,
+		ContentType: "text/typescript",
+	});
 
-    const fileName = "tests.test.ts";
-    const filePath = join(dirPath, fileName);
-
-    await new Promise<void>((resolve, reject) => {
-        writeFile(filePath, content, "utf-8", (err) => {
-            if (err) reject(err);
-            else resolve();
-        });
-    });
-
-    // Return a "key" that looks like S3 key for compatibility
-    const key = `contests/${contestId}/chapters/${chapterUuid}/v${version}/tests.test.ts`;
-    
-    console.log(`✅ Saved test file locally: ${filePath}`);
-    
-    return key;
+	await s3.send(command);
+	
+	console.log(`✅ Uploaded test file to R2: ${key}`);
+	
+	return key;
 }
