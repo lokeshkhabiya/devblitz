@@ -1,0 +1,70 @@
+{
+  "name": "@devblitz-v1/cli",
+  "version": "1.0.0",
+  "description": "CLI tool for the DevBlitz dev contest hosting platform",
+  "author": "Lokesh",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "devblitz": "./bin/run"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "dev": "tsc --watch",
+    "start": "node dist/index.js",
+    "test": "jest",
+    "prepack": "oclif manifest && oclif readme",
+    "postpack": "rm -f oclif.manifest.json"
+  },
+  "dependencies": {
+    "@devblitz-v1/env": "workspace:*",
+    "@devblitz/testkit": "workspace:*",
+    "@oclif/core": "^3.0.0",
+    "axios": "^1.7.0",
+    "chalk": "^4.1.2",
+    "cli-table3": "^0.6.5",
+    "commander": "^12.1.0",
+    "configstore": "^6.0.0",
+    "dotenv": "catalog:",
+    "execa": "^8.0.1",
+    "fs-extra": "^11.2.0",
+    "inquirer": "^8.2.6",
+    "ora": "^5.4.1",
+    "vitest": "^2.1.8",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@devblitz-v1/config": "workspace:*",
+    "@types/configstore": "^6.0.2",
+    "@types/fs-extra": "^11.0.4",
+    "@types/inquirer": "^9.0.9",
+    "@types/jest": "^29.5.12",
+    "@types/node": "^20.14.0",
+    "jest": "^29.7.0",
+    "oclif": "^4.0.0",
+    "ts-jest": "^29.1.5",
+    "typescript": "^5.4.5"
+  },
+  "oclif": {
+    "bin": "devblitz",
+    "commands": "./dist/commands",
+    "plugins": [
+      "@oclif/plugin-help"
+    ]
+  },
+  "files": [
+    "/bin",
+    "/dist",
+    "/oclif.manifest.json"
+  ],
+  "keywords": [
+    "cli",
+    "devblitz",
+    "contest",
+    "development"
+  ]
+}
