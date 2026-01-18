@@ -1,39 +1,37 @@
 import { Command, Args } from "@oclif/core";
 import { isAuthenticated } from "../utils/auth.js";
 import { apiRequest } from "../utils/api.js";
-import { createSpinner, success, error, info, warn } from "../utils/helpers.js";
+import { success, error } from "../utils/helpers.js";
 import { join } from "path";
-import {
-    existsSync,
-    mkdirSync,
-    writeFileSync,
-    readdirSync,
-    statSync,
-} from "fs";
+import { existsSync, mkdirSync, writeFileSync } from "fs";
 import { execa } from "execa";
 import fsExtra from "fs-extra";
-import inquirer from "inquirer";
+import os from "os";
 
-const { rmSync, copySync } = fsExtra;
+const { rmSync } = fsExtra;
 
-const BOILERPLATE_REPO =
-    "https://github.com/lokeshkhabiya/vitest-boilerplate.git";
+const BOILERPLATE_REPO = "https://github.com/lokeshkhabiya/vitest-boilerplate.git";
+
+// Hidden global directory for all contest files
+function getGlobalContestDir(contestId: string): string {
+    const homeDir = os.homedir();
+    return join(homeDir, ".devblitz", "contests", contestId);
+}
 
 export default class Init extends Command {
-    static description = "Initialize a contest project with boilerplate code";
+    static description = "Initialize and join a contest";
 
     static args = {
         contestId: Args.string({
-            description: "Contest ID to initialize",
+            description: "Contest ID to join",
             required: true,
         }),
     };
 
-    private cleanup(cwd: string) {
-        const tempDir = join(cwd, ".devblitz-temp");
-        if (existsSync(tempDir)) {
+    private cleanup(dir: string) {
+        if (existsSync(dir)) {
             try {
-                rmSync(tempDir, { recursive: true, force: true });
+                rmSync(dir, { recursive: true, force: true });
             } catch (e) {
                 // Ignore cleanup errors
             }
@@ -42,227 +40,94 @@ export default class Init extends Command {
 
     async run() {
         const { args } = await this.parse(Init);
+        const { contestId } = args;
 
-        // Check authentication
         if (!isAuthenticated()) {
             error("Please login first: devblitz login");
             this.exit(1);
         }
 
-        const { contestId } = args;
-        const cwd = process.cwd();
+        // Show only minimal feedback
+        console.log(`Joining contest ${contestId}...`);
 
         try {
-            // Step 1: Check if directory is empty (or has only .git)
-            const files = readdirSync(cwd).filter(
-                (f) => !f.startsWith(".") || f === ".git"
-            );
-            if (files.length > 0 && !files.includes(".git")) {
-                const { proceed } = await inquirer.prompt([
-                    {
-                        type: "confirm",
-                        name: "proceed",
-                        message:
-                            "Directory is not empty. Do you want to continue? (Files may be overwritten)",
-                        default: false,
-                    },
-                ]);
-                if (!proceed) {
-                    info("Initialization cancelled");
-                    return;
-                }
+            // Join the contest
+            await apiRequest("post", `/api/contest/${contestId}/join`);
+
+            // Setup hidden global directory
+            const contestDir = getGlobalContestDir(contestId);
+            
+            // Clean up if exists
+            if (existsSync(contestDir)) {
+                this.cleanup(contestDir);
             }
 
-            // Step 2: Join the contest
-            const joinSpinner = createSpinner("Joining contest...").start();
-            try {
-                await apiRequest("post", `/api/contest/${contestId}/join`);
-                joinSpinner.succeed("Successfully joined contest");
-            } catch (err: any) {
-                joinSpinner.fail("Failed to join contest");
-                if (
-                    err.message.includes("already") ||
-                    err.message.includes("registered")
-                ) {
-                    info("You're already registered for this contest");
-                } else {
-                    throw err;
-                }
+            mkdirSync(contestDir, { recursive: true });
+
+            // Clone boilerplate silently
+            await execa("git", ["clone", BOILERPLATE_REPO, contestDir], {
+                stdio: "pipe", // Suppress all output
+            });
+
+            // Remove .git directory to prevent user modifications
+            const gitDir = join(contestDir, ".git");
+            if (existsSync(gitDir)) {
+                rmSync(gitDir, { recursive: true, force: true });
             }
 
-            // Step 3: Clone boilerplate repository
-            const cloneSpinner = createSpinner(
-                "Cloning boilerplate repository..."
-            ).start();
-            try {
-                // Check if git is available
-                await execa("git", ["--version"], { cwd });
-
-                // Clone the repo to a temp directory first
-                const tempDir = join(cwd, ".devblitz-temp");
-                if (existsSync(tempDir)) {
-                    rmSync(tempDir, { recursive: true, force: true });
-                }
-
-                await execa("git", ["clone", BOILERPLATE_REPO, tempDir], {
-                    cwd,
-                });
-
-                // Move files from temp directory to current directory
-                const tempFiles = readdirSync(tempDir);
-                for (const file of tempFiles) {
-                    if (file !== ".git" && file !== ".devblitz-temp") {
-                        const srcPath = join(tempDir, file);
-                        const destPath = join(cwd, file);
-
-                        // Skip if file already exists and is not a directory
-                        if (
-                            existsSync(destPath) &&
-                            !statSync(destPath).isDirectory()
-                        ) {
-                            continue;
-                        }
-
-                        if (statSync(srcPath).isDirectory()) {
-                            const isWindows = process.platform === "win32";
-                            if (isWindows) {
-                                await execa(
-                                    "xcopy",
-                                    [srcPath, destPath, "/E", "/I", "/Y"],
-                                    {
-                                        shell: true,
-                                        cwd,
-                                    }
-                                );
-                            } else {
-                                await execa("cp", ["-r", srcPath, destPath], {
-                                    shell: true,
-                                    cwd,
-                                });
-                            }
-                        } else {
-                            copySync(srcPath, destPath);
-                        }
-                    }
-                }
-
-                // Clean up temp directory
-                rmSync(tempDir, { recursive: true, force: true });
-
-                cloneSpinner.succeed("Boilerplate cloned successfully");
-
-                const packageJsonPath = join(cwd, "package.json");
-                const vitestConfigPath = join(cwd, "vitest.config.ts");
-
-                if (!existsSync(packageJsonPath)) {
-                    this.cleanup(cwd);
-                    error(
-                        "Boilerplate repository structure is invalid - package.json not found"
-                    );
-                    this.exit(1);
-                }
-
-                // Optional: Warn if vitest config is missing
-                if (!existsSync(vitestConfigPath)) {
-                    warn(
-                        "vitest.config.ts not found - tests may not run correctly"
-                    );
-                }
-            } catch (err: any) {
-                this.cleanup(cwd);
-                cloneSpinner.fail("Failed to clone boilerplate");
-                if (err.message.includes("git")) {
-                    error(
-                        "Git is not installed. Please install Git to use this command."
-                    );
-                } else {
-                    error(err.message || "Failed to clone repository");
-                }
-                this.exit(1);
-            }
-
-            // Step 4: Create/update .devblitz directory and config
-            const configSpinner = createSpinner(
-                "Creating project configuration..."
-            ).start();
-            const devblitzDir = join(cwd, ".devblitz");
-            if (!existsSync(devblitzDir)) {
-                mkdirSync(devblitzDir, { recursive: true });
-            }
-
-            const config = {
-                contestId,
-                initializedAt: new Date().toISOString(),
-                boilerplateRepo: BOILERPLATE_REPO,
-            };
-
-            writeFileSync(
-                join(devblitzDir, "config.json"),
-                JSON.stringify(config, null, 2)
-            );
-            configSpinner.succeed("Project configuration created");
-
-            // Step 5: Install dependencies
-            const installSpinner = createSpinner(
-                "Installing dependencies..."
-            ).start();
+            // Install dependencies silently
             let packageManager = "npm";
             try {
-                // Check if package.json exists
-                const packageJsonPath = join(cwd, "package.json");
-                if (!existsSync(packageJsonPath)) {
-                    installSpinner.fail("package.json not found after cloning");
-                    throw new Error(
-                        "Boilerplate repository structure is invalid"
-                    );
-                }
-
-                // Install dependencies (try npm first, then bun, then pnpm)
+                await execa("npm", ["--version"], { stdio: "pipe" });
+            } catch {
                 try {
-                    await execa("npm", ["--version"], { cwd });
+                    await execa("bun", ["--version"], { stdio: "pipe" });
+                    packageManager = "bun";
                 } catch {
                     try {
-                        await execa("bun", ["--version"], { cwd });
-                        packageManager = "bun";
+                        await execa("pnpm", ["--version"], { stdio: "pipe" });
+                        packageManager = "pnpm";
                     } catch {
-                        try {
-                            await execa("pnpm", ["--version"], { cwd });
-                            packageManager = "pnpm";
-                        } catch {
-                            throw new Error(
-                                "No package manager found (npm, bun, or pnpm)"
-                            );
-                        }
+                        throw new Error("No package manager found");
                     }
                 }
-
-                const installCmd =
-                    packageManager === "bun" ? "bun" : packageManager;
-                const installArgs =
-                    packageManager === "bun" ? ["install"] : ["install"];
-
-                await execa(installCmd, installArgs, {
-                    cwd,
-                    stdio: "pipe", // Suppress output for cleaner UX
-                });
-                installSpinner.succeed(
-                    `Dependencies installed using ${packageManager}`
-                );
-            } catch (err: any) {
-                installSpinner.fail("Failed to install dependencies");
-                warn(
-                    `You may need to run '${packageManager} install' manually`
-                );
-                warn(`Error: ${err.message}`);
             }
 
-            success(`Contest project initialized for contest ${contestId}`);
-            info("Boilerplate code is ready!");
-            info("You can now run tests with: devblitz run <chapter-uuid>");
+            const installCmd = packageManager === "bun" ? "bun" : packageManager;
+            const installArgs = packageManager === "bun" ? ["install"] : ["install"];
+
+            await execa(installCmd, installArgs, {
+                cwd: contestDir,
+                stdio: "pipe", // Suppress output
+            });
+
+            // Store config
+            const config = {
+                contestId,
+                joinedAt: new Date().toISOString(),
+                contestDir,
+            };
+
+            const configDir = join(os.homedir(), ".devblitz", "config");
+            mkdirSync(configDir, { recursive: true });
+            writeFileSync(
+                join(configDir, `${contestId}.json`),
+                JSON.stringify(config, null, 2)
+            );
+
+            success(`Successfully joined contest ${contestId}`);
+            console.log(`Run 'devblitz run <chapter-uuid>' to attempt challenges`);
+
         } catch (err: any) {
-            this.cleanup(cwd);
-            error(err.message || "Initialization failed");
-            this.exit(1);
+            const contestDir = getGlobalContestDir(contestId);
+            this.cleanup(contestDir);
+            
+            if (err.message.includes("already") || err.message.includes("registered")) {
+                success(`Already registered for contest ${contestId}`);
+            } else {
+                error(err.message || "Failed to join contest");
+                this.exit(1);
+            }
         }
     }
 }

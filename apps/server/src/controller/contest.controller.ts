@@ -1,8 +1,10 @@
 import { testGenerationQueue } from "@/queue/test-generation.queue";
 import { generateContestChapters, generateContestRules } from "@/services/agent.service";
+import leaderboardService from "@/services/leaderboard.service";
 import { presignDownload } from "@/services/s3.service";
 import { parsePRDDocument, scrape } from "@/services/scrape.service";
-import { createContestSchema, updateContestSchema } from "@/utils/types";
+import submissionService from "@/services/submissions.service";
+import { createContestSchema, submitChapterResultsSchema, updateContestSchema } from "@/utils/types";
 import prisma from "@devblitz-v1/db";
 import type { Request, Response } from "express";
 
@@ -87,6 +89,15 @@ const createContest = async (req: Request, res: Response) => {
             description
         );
 
+        await prisma.contest.update({
+            where: {
+                id: contest.id
+            },
+            data: {
+                rulesJson: rules
+            }
+        })
+
         const chapters = await generateContestChapters(
             rules,
             prdText,
@@ -120,7 +131,7 @@ const createContest = async (req: Request, res: Response) => {
 
             finalData.push(chapterData);
         }
-        
+
         return res.status(200).json({
             success: true,
             message: "Contest created successfully",
@@ -642,15 +653,15 @@ const getPublishStatus = async (req: Request, res: Response) => {
                 publishedAt: contest.publishedAt,
                 publishJob: latestJob
                     ? {
-                          id: latestJob.id,
-                          status: latestJob.status,
-                          totalChapters: latestJob.totalChapters,
-                          completedChapters: latestJob.completedChapters,
-                          failedChapters: latestJob.failedChapters,
-                          startedAt: latestJob.startedAt,
-                          finishedAt: latestJob.finishedAt,
-                          lastError: latestJob.lastError,
-                      }
+                        id: latestJob.id,
+                        status: latestJob.status,
+                        totalChapters: latestJob.totalChapters,
+                        completedChapters: latestJob.completedChapters,
+                        failedChapters: latestJob.failedChapters,
+                        startedAt: latestJob.startedAt,
+                        finishedAt: latestJob.finishedAt,
+                        lastError: latestJob.lastError,
+                    }
                     : null,
                 chapterStatuses,
                 chapters: contest.chapters.map((ch) => ({
@@ -677,11 +688,11 @@ const joinContest = async (req: Request, res: Response) => {
         const { id } = req.params;
         const { id: participant_id } = req.user;
 
-        const contest = await prisma.contest.findUnique({
+        const contest = await prisma.contest.findFirst({
             where: {
                 id: id as string,
                 status: "UPCOMING",
-                startDate: { lte: new Date() },
+                startDate: { gte: new Date() },
             },
         });
 
@@ -715,12 +726,12 @@ const joinContest = async (req: Request, res: Response) => {
 
 const getChapterTestFile = async (req: Request, res: Response) => {
     try {
-        const { uuid } = req.params; 
-        const { id: participant_id } = req.user; 
+        const { uuid } = req.params;
+        const { id: participant_id } = req.user;
 
         const chapter = await prisma.chapter.findUnique({
             where: {
-                uuid: uuid as string 
+                uuid: uuid as string
             },
             include: {
                 contest: {
@@ -737,21 +748,21 @@ const getChapterTestFile = async (req: Request, res: Response) => {
 
         if (!chapter) {
             return res.status(404).json({
-                success: false, 
+                success: false,
                 message: "Chapter not found"
             })
         }
 
         if (!chapter.contest.userContests.length) {
             return res.status(403).json({
-                success: false, 
+                success: false,
                 message: "you must join the contest to access test files"
             })
         }
 
         if (chapter.testFileStatus !== "READY") {
             return res.status(409).json({
-                success: false, 
+                success: false,
                 message: `Test file is not ready yet. Status: ${chapter.testFileStatus}`,
                 data: {
                     status: chapter.testFileStatus,
@@ -762,27 +773,28 @@ const getChapterTestFile = async (req: Request, res: Response) => {
 
         if (!chapter.testFileS3Key) {
             return res.status(404).json({
-                success: false, 
+                success: false,
                 message: "Test file not found in storage"
             })
         }
 
         const { url, expiresIn } = await presignDownload({
             key: chapter.testFileS3Key,
-            expiresIn: 3600, 
-            responseContentType: "text/typescript", 
+            expiresIn: 3600,
+            responseContentType: "text/typescript",
             responseContentDisposition: `attachment; filename=chapter-${chapter.uuid}-tests.test.ts`
         });
 
         return res.status(200).json({
-            success: true, 
+            success: true,
             message: "test file download url generated",
             data: {
-                downloadUrl: url, 
+                downloadUrl: url,
                 hash: chapter.testFileHash,
                 contentType: "text/typescript",
-                expiresIn, 
-                chapterUuid: chapter.uuid, 
+                expiresIn,
+                contestId: chapter.contestId,
+                chapterUuid: chapter.uuid,
                 chapterName: chapter.name
             }
         });
@@ -790,7 +802,7 @@ const getChapterTestFile = async (req: Request, res: Response) => {
     } catch (error) {
         console.error("Error while getting chapter test files:", error);
         return res.status(500).json({
-            success: false, 
+            success: false,
             message: "Internal server error"
         })
     }
@@ -910,6 +922,198 @@ const retryPublish = async (req: Request, res: Response) => {
     }
 };
 
+const submitChapterResults = async (req: Request, res: Response) => {
+    try {
+        const { chapterUuid } = req.params;
+        const { id: participant_id } = req.user;
+
+        const { success, error, data } = submitChapterResultsSchema.safeParse(req.body);
+
+        if (!success) {
+            return res.status(400).json({
+                success: false,
+                message: error?.message || "Invalid request body"
+            })
+        }
+
+        if (!data) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid request body"
+            })
+        }
+
+        const payload = data;
+
+        if (payload.passed + payload.failed !== payload.total) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid request body"
+            })
+        }
+
+        if (payload.testCases.length !== payload.total) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid request body"
+            })
+        }
+
+        const userContest = await prisma.userContest.findFirst({
+            where: {
+                userId: participant_id,
+            }
+        })
+
+        if (!userContest) {
+            return res.status(404).json({
+                success: false,
+                message: "User contest not found"
+            })
+        }
+
+        const result = await submissionService.handleSubmission(
+            participant_id,
+            chapterUuid as string,
+            payload
+        )
+
+        return res.status(200).json({
+            success: true,
+            message: "Chapter results submitted successfully",
+            data: result
+        })
+
+    } catch (error: any) {
+        console.error('Submission error:', error);
+
+        if (error.message === 'Chapter not found') {
+            return res.status(404).json({
+                success: false,
+                error: 'Chapter not found'
+            });
+        }
+
+        if (error.message === 'Contest not active') {
+            return res.status(403).json({
+                success: false,
+                error: 'Contest is not active'
+            });
+        }
+
+        return res.status(500).json({
+            success: false,
+            error: 'Failed to process submission'
+        });
+    }
+}
+
+const submissionHistory = async (req: Request, res: Response) => {
+    try {
+        const { id: participant_id } = req.user;
+        const { chapterUuid } = req.params;
+
+        const history = await submissionService.getSubmissionHistory(participant_id, chapterUuid as string);
+
+        return res.status(200).json({
+            success: true,
+            message: "Submission history fetched successfully",
+            data: history
+        });
+
+    } catch (error) {
+        console.log("Error while getting submission history:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        })
+    }
+}
+
+const getParticipantStatus = async (req: Request, res: Response) => {
+    try {
+        const { id: participant_id } = req.user;
+        const { id: contest_id } = req.params;
+
+        const status = await submissionService.getParticipantStatus(
+            participant_id,
+            contest_id as string
+        );
+
+        return res.status(200).json({
+            success: true,
+            data: status
+        });
+    } catch (error) {
+        console.log("Error while getting participant status:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        })
+    }
+}
+
+const getLeaderboard = async (req: Request, res: Response) => {
+    try {
+        const { id: contest_id } = req.params;
+        const limit = parseInt(req.query.limit as string) || 100;
+        const offset = parseInt(req.query.offset as string) || 0;
+
+        const leaderboard = await leaderboardService.getLeaderboard(contest_id as string, { limit, offset });
+
+        return res.status(200).json({
+            success: true,
+            message: "Leaderboard fetched successfully",
+            data: leaderboard
+        });
+    } catch (error) {
+        console.log("Error while getting leaderboard:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        })
+    }
+}
+
+const getContestList = async (req: Request, res: Response) => {
+    try {
+        const { role, id } = req.user;
+
+        if (role === "ORGANIZER") {
+            const contests = await prisma.contest.findMany({
+                where: {
+                    organizerId: id,
+                }
+            });
+
+            return res.status(200).json({
+                success: true,
+                message: "Contest list fetched successfully",
+                data: contests
+            })
+        } else { 
+            const contests = await prisma.contest.findMany({
+                where: {
+                    status: "ACTIVE"
+                }
+            })
+
+            return res.status(200).json({
+                success: true,
+                message: "Contest list fetched successfully",
+                data: contests
+            })
+        }
+
+    } catch (error) {
+        console.log("Error while getting contest list:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        })
+    }
+}
+
 export const contestController = {
     createContest,
     getContest,
@@ -918,6 +1122,11 @@ export const contestController = {
     deleteContest,
     joinContest,
     getPublishStatus,
+    submitChapterResults,
     getChapterTestFile,
-    retryPublish
+    retryPublish,
+    submissionHistory,
+    getParticipantStatus,
+    getLeaderboard,
+    getContestList
 };

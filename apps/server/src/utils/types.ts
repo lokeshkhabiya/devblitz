@@ -1,4 +1,4 @@
-import z from "zod"; 
+import z from "zod";
 
 export const createContestSchema = z.object({
 	name: z.string().min(1),
@@ -31,4 +31,21 @@ export const updateContestSchema = z.object({
 			difficulty: z.enum(["EASY", "MEDIUM", "HARD"]),
 		})),
 	})).optional(),
+});
+
+const TestCaseSubmissionSchema = z.object({
+	testNumber: z.number().int().positive(),
+	name: z.string(),
+	status: z.enum(['passed', 'failed']),
+	duration: z.number().optional(),
+	error: z.string().optional()
+});
+
+export const submitChapterResultsSchema = z.object({
+	passed: z.number().int().min(0),
+	failed: z.number().int().min(0),
+	total: z.number().int().positive(),
+	testCases: z.array(TestCaseSubmissionSchema),
+	executionTime: z.number().int().min(0),
+	timestamp: z.string().datetime()
 });

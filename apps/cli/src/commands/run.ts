@@ -1,13 +1,44 @@
 import { Command, Args } from "@oclif/core";
 import { isAuthenticated } from "../utils/auth.js";
 import { apiRequest } from "../utils/api.js";
-import { createSpinner, success, error, info, warn } from "../utils/helpers.js";
+import { success, error } from "../utils/helpers.js";
 import { join } from "path";
 import { writeFileSync, mkdirSync, existsSync, readFileSync } from "fs";
 import { execa } from "execa";
 import { createHash } from "crypto";
 import axios from "axios";
-import inquirer from "inquirer";
+import os from "os";
+
+function getGlobalContestDir(contestId: string): string {
+    const homeDir = os.homedir();
+
+    return join(homeDir, ".devblitz", "contests", contestId);
+}
+
+function getContestConfig(contestId: string): any {
+    const configPath = join(os.homedir(), ".devblitz", "config", `${contestId}.json`)
+    if (!existsSync(configPath)) {
+        return null;
+    }
+
+    return JSON.parse(readFileSync(configPath, "utf-8"));
+}
+
+interface TestCase {
+    testNumber: number;
+    name: string;
+    status: "passed" | "failed";
+    duration?: number;
+    error?: string;
+}
+
+interface TestResult {
+    passed: number;
+    failed: number;
+    total: number;
+    testCases: TestCase[];
+    executionTime: number;
+}
 
 export default class Run extends Command {
     static description = "Run tests for a chapter";
@@ -19,283 +50,338 @@ export default class Run extends Command {
         }),
     };
 
+    private parseVitestJsonOutput(output: string): TestResult {
+        const result: TestResult = {
+            passed: 0,
+            failed: 0,
+            total: 0,
+            testCases: [],
+            executionTime: 0,
+        };
+
+        try {
+            // Vitest JSON reporter output
+            const jsonMatch = output.match(/\{[\s\S]*"testResults"[\s\S]*\}/);
+            if (jsonMatch) {
+                const data = JSON.parse(jsonMatch[0]);
+
+                if (data.testResults && Array.isArray(data.testResults)) {
+                    let testNumber = 0;
+
+                    data.testResults.forEach((file: any) => {
+                        if (file.assertionResults && Array.isArray(file.assertionResults)) {
+                            file.assertionResults.forEach((test: any) => {
+                                testNumber++;
+
+                                const testCase: TestCase = {
+                                    testNumber,
+                                    name: test.title || test.fullName || `Test ${testNumber}`,
+                                    status: test.status === "passed" ? "passed" : "failed",
+                                    duration: test.duration || 0,
+                                };
+
+                                if (testCase.status === "failed") {
+                                    // Extract error type from failure message
+                                    const errorMatch = test.failureMessages?.[0]?.match(/(\w+Error)/);
+                                    testCase.error = errorMatch ? errorMatch[1] : "AssertionError";
+                                    result.failed++;
+                                } else {
+                                    result.passed++;
+                                }
+
+                                result.testCases.push(testCase);
+                            });
+                        }
+                    });
+
+                    result.total = result.passed + result.failed;
+                    result.executionTime = data.testResults.reduce(
+                        (sum: number, file: any) => sum + (file.duration || 0),
+                        0
+                    );
+                }
+            }
+        } catch (err) {
+            // Fall back to text parsing if JSON parsing fails
+            return this.parseVitestTextOutput(output);
+        }
+
+        return result;
+    }
+
+    private parseVitestTextOutput(output: string): TestResult {
+        const result: TestResult = {
+            passed: 0,
+            failed: 0,
+            total: 0,
+            testCases: [],
+            executionTime: 0,
+        };
+
+        try {
+            const lines = output.split('\n');
+            let testNumber = 0;
+
+            for (const line of lines) {
+                // Match test result lines like:
+                // ✓ should return sum of two numbers (12ms)
+                // ✗ should handle edge cases (15ms)
+                const testMatch = line.match(/^[\s]*(✓|✗|PASS|FAIL)\s+(.+?)\s*(?:\((\d+)ms\))?$/);
+
+                if (testMatch) {
+                    testNumber++;
+                    const isPassed = testMatch[1] === '✓' || testMatch[1] === 'PASS';
+                    const testName = testMatch[2]?.trim() || `Test ${testNumber}`;
+                    const duration = testMatch[3] ? parseInt(testMatch[3]) : undefined;
+
+                    const testCase: TestCase = {
+                        testNumber,
+                        name: testName,
+                        status: isPassed ? "passed" : "failed",
+                        duration,
+                    };
+
+                    if (!isPassed) {
+                        result.failed++;
+                        // Try to find error type in subsequent lines
+                        testCase.error = "AssertionError";
+                    } else {
+                        result.passed++;
+                    }
+
+                    result.testCases.push(testCase);
+                }
+
+                // Match summary line: "Tests  8 passed | 2 failed (10)"
+                const summaryMatch = line.match(/Tests\s+(\d+)\s+passed.*?(\d+)\s+failed/);
+                if (summaryMatch && summaryMatch[1] && summaryMatch[2]) {
+                    result.passed = parseInt(summaryMatch[1]);
+                    result.failed = parseInt(summaryMatch[2]);
+                    result.total = result.passed + result.failed;
+                }
+
+                // Match execution time: "Time  129ms"
+                const timeMatch = line.match(/Time\s+(\d+)ms/);
+                if (timeMatch && timeMatch[1]) {
+                    result.executionTime = parseInt(timeMatch[1]);
+                }
+            }
+
+            // If we didn't get test cases but got summary, create placeholder test cases
+            if (result.testCases.length === 0 && result.total > 0) {
+                for (let i = 1; i <= result.total; i++) {
+                    result.testCases.push({
+                        testNumber: i,
+                        name: `Test ${i}`,
+                        status: i <= result.passed ? "passed" : "failed",
+                    });
+                }
+            }
+
+        } catch (err) {
+            console.error("Error parsing test output:", err);
+        }
+
+        return result;
+    }
+
     async run() {
         const { args } = await this.parse(Run);
 
-        // Check authentication
         if (!isAuthenticated()) {
             error("Please login first: devblitz login");
             this.exit(1);
         }
 
         const { chapterUuid } = args;
-        const cwd = process.cwd();
+
+        console.log("Running tests...");
 
         try {
-            // Step 1: Verify project is initialized
-            const configPath = join(cwd, ".devblitz", "config.json");
-            if (!existsSync(configPath)) {
-                error(
-                    "Project not initialized. Run 'devblitz init <contest-id>' first"
-                );
-                this.exit(1);
-            }
-
-            // Verify config is valid JSON (contestId available in config.contestId if needed)
-            JSON.parse(readFileSync(configPath, "utf-8"));
-
-            // Step 2: Fetch test file from API
-            const fetchSpinner = createSpinner("Fetching test file...").start();
             const testFileResponse = await apiRequest<{
                 success: boolean;
                 data: {
                     downloadUrl: string;
                     hash: string;
-                    contentType: string;
-                    expiresIn: number;
-                    chapterUuid: string;
+                    contestId: string;
                     chapterName: string;
                 };
             }>("get", `/api/contest/chapters/${chapterUuid}/test-file`);
 
             if (!testFileResponse.success || !testFileResponse.data) {
-                fetchSpinner.fail("Failed to fetch test file");
-                throw new Error("Invalid response from server");
+                throw new Error("Failed to fetch test file");
             }
 
-            const {
-                downloadUrl,
-                hash: expectedHash,
-                chapterName,
-            } = testFileResponse.data;
-            fetchSpinner.succeed("Test file fetched");
+            const { downloadUrl, hash: expectedHash, contestId, chapterName } = testFileResponse.data;
 
-            // Step 3: Download test file content
-            const downloadSpinner = createSpinner(
-                "Downloading test file..."
-            ).start();
+            const contestConfig = getContestConfig(contestId);
+            if (!contestConfig) {
+                error(`Contest ${contestId} not initialized. Run 'devblitz init ${contestId}' first`);
+                this.exit(1);
+            }
+
+            const contestDir = getGlobalContestDir(contestId);
+            if (!existsSync(contestDir)) {
+                error(`Contest directory not found. Run 'devblitz init ${contestId}' again`);
+                this.exit(1);
+            }
+
             const fileResponse = await axios.get(downloadUrl, {
                 responseType: "text",
             });
             const testFileContent = fileResponse.data;
-            downloadSpinner.succeed("Test file downloaded");
 
-            // Step 4: Verify hash
-            const verifySpinner = createSpinner(
-                "Verifying test file integrity..."
-            ).start();
             const actualHash = createHash("sha256")
                 .update(testFileContent)
                 .digest("hex");
 
             if (actualHash !== expectedHash) {
-                verifySpinner.fail("Test file hash mismatch!");
-                error("Downloaded file may be corrupted. Please try again.");
+                error("Test file verification failed. Please try again.");
                 this.exit(1);
             }
-            verifySpinner.succeed("Test file verified");
 
-            // Step 5: Determine test directory (Vitest convention)
-            // Vitest typically uses: tests/, __tests__/, or *.test.ts files anywhere
-            const possibleTestDirs = [
-                join(cwd, "tests"),
-                join(cwd, "__tests__"),
-                join(cwd, "src", "tests"),
-                join(cwd, "src", "__tests__"),
-            ];
-
-            // Check if vitest.config.ts exists to understand test structure
-            const vitestConfigPath = join(cwd, "vitest.config.ts");
-            let testDir: string | null = null;
-
-            if (existsSync(vitestConfigPath)) {
-                // Read vitest config to see if it specifies test directories
-                const vitestConfig = readFileSync(vitestConfigPath, "utf-8");
-                // Look for include patterns or test directories
-                if (
-                    vitestConfig.includes("tests") ||
-                    vitestConfig.includes("__tests__")
-                ) {
-                    testDir =
-                        possibleTestDirs.find((dir) => existsSync(dir)) || null;
-                }
+            const testsDir = join(contestDir, "tests");
+            if (!existsSync(testsDir)) {
+                mkdirSync(testsDir, { recursive: true });
             }
 
-            // If no test dir found, check for existing test files
-            if (!testDir) {
-                testDir =
-                    possibleTestDirs.find((dir) => existsSync(dir)) || null;
-            }
-
-            // If still no test dir, create one (Vitest convention: tests/)
-            if (!testDir) {
-                testDir = join(cwd, "tests");
-                mkdirSync(testDir, { recursive: true });
-                info(`Created test directory: ${testDir}`);
-            }
-
-            // Step 6: Write test file to disk
-            const writeSpinner = createSpinner("Writing test file...").start();
-            const testFilePath = join(
-                testDir,
-                `chapter-${chapterUuid}.test.ts`
-            );
+            const testFilePath = join(testsDir, `chapter-${chapterUuid}.test.ts`);
             writeFileSync(testFilePath, testFileContent, "utf-8");
-            writeSpinner.succeed(`Test file written to ${testFilePath}`);
 
-            // Step 7: Check if @devblitz/testkit needs to be installed
-            const packageJsonPath = join(cwd, "package.json");
+            const packageJsonPath = join(contestDir, "package.json");
             if (existsSync(packageJsonPath)) {
-                const packageJson = JSON.parse(
-                    readFileSync(packageJsonPath, "utf-8")
-                );
+                const packageJson = JSON.parse(readFileSync(packageJsonPath, "utf-8"));
                 const hasTestkit =
                     packageJson.dependencies?.["@devblitz/testkit"] ||
                     packageJson.devDependencies?.["@devblitz/testkit"];
 
-                if (
-                    !hasTestkit &&
-                    testFileContent.includes("@devblitz/testkit")
-                ) {
-                    const { installTestkit } = await inquirer.prompt([
-                        {
-                            type: "confirm",
-                            name: "installTestkit",
-                            message:
-                                "Test file requires @devblitz/testkit. Install it now?",
-                            default: true,
-                        },
-                    ]);
-
-                    if (installTestkit) {
-                        const installSpinner = createSpinner(
-                            "Installing @devblitz/testkit..."
-                        ).start();
-
+                if (!hasTestkit && testFileContent.includes("@devblitz/testkit")) {
+                    let packageManager = "npm";
+                    try {
+                        await execa("npm", ["--version"], { stdio: "pipe" });
+                    } catch {
                         try {
-                            // Determine package manager
-                            let packageManager = "npm";
-                            try {
-                                await execa("npm", ["--version"], { cwd });
-                            } catch {
-                                try {
-                                    await execa("bun", ["--version"], { cwd });
-                                    packageManager = "bun";
-                                } catch {
-                                    await execa("pnpm", ["--version"], { cwd });
-                                    packageManager = "pnpm";
-                                }
-                            }
+                            await execa("bun", ["--version"], { stdio: "pipe" });
+                            packageManager = "bun";
+                        } catch {
+                            await execa("pnpm", ["--version"], { stdio: "pipe" });
+                            packageManager = "pnpm";
+                        }
+                    }
 
-                            const installCmd =
-                                packageManager === "bun"
-                                    ? "bun"
-                                    : packageManager;
+                    const installCmd = packageManager === "bun" ? "bun" : packageManager;
+                    const installArgs =
+                        packageManager === "bun"
+                            ? ["add", "-d", "@devblitz/testkit"]
+                            : ["add", "-D", "@devblitz/testkit"];
 
-                            const installArgs =
-                                packageManager === "bun"
-                                    ? ["add", "-d", "@devblitz/testkit"]
-                                    : ["add", "-D", "@devblitz/testkit"];
+                    await execa(installCmd, installArgs, {
+                        cwd: contestDir,
+                        stdio: "pipe",
+                    });
+                }
+            }
 
-                            await execa(installCmd, installArgs, { cwd });
-                            installSpinner.succeed(
-                                "@devblitz/testkit installed"
-                            );
-                        } catch (err: any) {
-                            installSpinner.fail(
-                                "Failed to install @devblitz/testkit"
-                            );
-                            warn("You may need to install it manually");
+            // Run tests with JSON reporter
+            const testCommand = "npx";
+            const testArgs = [
+                "vitest",
+                "run",
+                testFilePath,
+                "--reporter=json",
+                "--reporter=verbose", // Keep verbose for fallback parsing
+                "--no-coverage",
+            ];
+
+            let testOutput = "";
+            const startTime = Date.now();
+
+            try {
+                const result = await execa(testCommand, testArgs, {
+                    cwd: contestDir,
+                    timeout: 120000,
+                    stdio: "pipe",
+                    reject: false,
+                });
+
+                testOutput = result.stdout + "\n" + result.stderr;
+            } catch (err: any) {
+                testOutput = (err.stdout || "") + "\n" + (err.stderr || "");
+            }
+
+            const endTime = Date.now();
+
+            // Parse detailed results
+            const results = this.parseVitestJsonOutput(testOutput);
+
+            // Use actual execution time if parsing didn't capture it
+            if (!results.executionTime) {
+                results.executionTime = endTime - startTime;
+            }
+
+            // Display minimal results (user-facing)
+            console.log("\n" + "=".repeat(50));
+            console.log(`Chapter: ${chapterName}`);
+            console.log("=".repeat(50));
+            console.log(`Total Tests: ${results.total}`);
+            console.log(`Passed: ${results.passed}`);
+            console.log(`Failed: ${results.failed}`);
+            console.log("=".repeat(50) + "\n");
+
+            // Submit detailed results to backend
+            try {
+                const submissionResponse = await apiRequest<{
+                    success: boolean;
+                    data: {
+                        submissionId: string;
+                        score: number;
+                        rank: number;
+                        improvement?: {
+                            scoreDelta: number;
+                            rankDelta: number;
+                        };
+                    };
+                }>("post", `/api/contest/chapters/${chapterUuid}/submit`, {
+                    passed: results.passed,
+                    failed: results.failed,
+                    total: results.total,
+                    testCases: results.testCases,
+                    executionTime: results.executionTime,
+                    timestamp: new Date().toISOString(),
+                });
+
+                if (submissionResponse.success && submissionResponse.data) {
+                    success("Results submitted to leaderboard");
+
+                    const { rank, improvement } = submissionResponse.data;
+                    console.log(`Your rank: #${rank}`);
+
+                    if (improvement) {
+                        if (improvement.scoreDelta > 0) {
+                            success(`Score improved by ${improvement.scoreDelta} test(s)!`);
+                        }
+                        if (improvement.rankDelta < 0) {
+                            success(`Rank improved by ${Math.abs(improvement.rankDelta)} position(s)!`);
                         }
                     }
                 }
+            } catch (submitErr: any) {
+                error("Failed to submit results: " + submitErr.message);
             }
 
-            // Step 8: Run Vitest tests
-            info(`Running tests for chapter: ${chapterName}`);
-            const runSpinner = createSpinner("Running Vitest...").start();
-
-            try {
-                // Determine package manager
-                let packageManager = "npm";
-                try {
-                    await execa("npm", ["--version"], { cwd });
-                } catch {
-                    try {
-                        await execa("bun", ["--version"], { cwd });
-                        packageManager = "bun";
-                    } catch {
-                        await execa("pnpm", ["--version"], { cwd });
-                        packageManager = "pnpm";
-                    }
-                }
-
-                // Check package.json for test script
-                const packageJson = existsSync(packageJsonPath)
-                    ? JSON.parse(readFileSync(packageJsonPath, "utf-8"))
-                    : {};
-
-                const hasTestScript = packageJson.scripts?.test;
-
-                // Build vitest command
-                let testCommand: string;
-                let testArgs: string[];
-
-                if (
-                    hasTestScript &&
-                    packageJson.scripts.test.includes("vitest")
-                ) {
-                    // Use npm/pnpm/bun test script
-                    testCommand =
-                        packageManager === "bun" ? "bun" : packageManager;
-                    testArgs = ["test"];
-                } else {
-                    // Run vitest directly
-                    testCommand = "npx";
-                    testArgs = ["vitest", "run", testFilePath];
-                }
-
-                // Run Vitest with the test file
-                // Note: result is not used since stdio: "inherit" shows output directly
-                // Reserved for future use (e.g., parsing test results for submission)
-                await execa(testCommand, testArgs, {
-                    cwd,
-                    timeout: 120000, // 2 minute timeout
-                    stdio: "inherit", // Show test output in real-time
-                });
-
-                runSpinner.succeed("Tests completed");
-                success(`Tests executed for chapter: ${chapterName}`);
-                info(`Test file: ${testFilePath}`);
-
-                // Optional: Parse results for future submission
-                // Vitest can output JSON with --reporter=json flag
-            } catch (err: any) {
-                runSpinner.fail("Tests failed or encountered errors");
-
-                // Vitest exits with non-zero on test failures, which is expected
-                if (err.exitCode === 1) {
-                    info("Some tests failed. Review the output above.");
-                    // Don't exit - let user see results
-                } else {
-                    error(`Test execution error: ${err.message}`);
-                    if (err.stderr) {
-                        console.error(err.stderr);
-                    }
-                    this.exit(1);
-                }
+            if (results.passed === results.total && results.total > 0) {
+                success("All tests passed! 🎉");
+            } else if (results.passed > 0) {
+                console.log("Keep going! You're making progress. 💪");
+            } else {
+                console.log("Don't give up! Review the requirements and try again. 🔥");
             }
+
         } catch (err: any) {
-            if (err.response?.status === 409) {
-                error(
-                    `Test file is not ready yet. Status: ${
-                        err.response.data?.data?.status || "UNKNOWN"
-                    }`
-                );
-            } else if (err.response?.status === 404) {
-                error("Chapter not found or you don't have access to it");
+            if (err.response?.status === 404) {
+                error("Chapter not found or you don't have access");
             } else if (err.response?.status === 403) {
-                error("You must join the contest to access test files");
+                error("You must join the contest first");
             } else {
                 error(err.message || "Failed to run tests");
             }

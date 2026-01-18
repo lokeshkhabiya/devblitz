@@ -68,13 +68,13 @@ model Chapter {
   order          Int            
   description    String?
   totalTests     Int
-  minPassThreshold Int          @default(80) // eg: 8/10
+  minPassThreshold Int          @default(80)
   testFileS3Key  String?       
-  testFileHash   String?        // SHA-256 hash of the file content
+  testFileHash   String?      
   testFileStatus TestFileStatus @default(NONE)
   testFileError  String?  @db.Text()
   testFileVersion Int            @default(0)
-  expectations   String?  @db.Text()  // Detailed expectations (e.g., "Validate JWT auth, ensure 401 on invalid token")
+  expectations   String?  @db.Text()  
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
@@ -113,9 +113,10 @@ model Test {
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
-  // Relations
-  chapter        Chapter        @relation(fields: [chapterId], references: [id])
+  chapter        Chapter        @relation(fields: [chapterId], references: [id], onDelete: Cascade)
   testResults    TestResult[]
+
+  @@index([chapterId])
 }
 
 model UserContest {
@@ -123,15 +124,19 @@ model UserContest {
   userId         String
   contestId      String
   totalPoints    Int            @default(0)
-  currentChapter Int            @default(1) // Current chapter order
+  currentChapter Int            @default(1)
   completedAt    DateTime?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
-  // Relations
-  user           User           @relation(fields: [userId], references: [id])
-  contest        Contest        @relation(fields: [contestId], references: [id])
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contest        Contest        @relation(fields: [contestId], references: [id], onDelete: Cascade)
   testResults    TestResult[]
+
+  @@unique([userId, contestId])
+  @@index([contestId])
+  @@index([userId])
+  @@index([totalPoints])
 }
 
 model TestResult {
@@ -145,9 +150,14 @@ model TestResult {
   viewed           Boolean  @default(false)
   timestamp        DateTime @default(now())
 
-  // Relations
-  userContest      UserContest @relation(fields: [userContestId], references: [id])
-  test             Test        @relation(fields: [testId], references: [id])
+  userContest      UserContest @relation(fields: [userContestId], references: [id], onDelete: Cascade)
+  test             Test        @relation(fields: [testId], references: [id], onDelete: Cascade)
+
+  @@unique([userContestId, testId])
+  @@index([userContestId])
+  @@index([testId])
+  @@index([timestamp])
+  @@index([passed])
 }
 
 model LeaderboardEntry {

@@ -49,6 +49,7 @@ router.post(
     contestController.retryPublish
 );
 
+
 router.post(
     "/:id/join",
     authMiddleware,
@@ -56,9 +57,25 @@ router.post(
     contestController.joinContest
 )
 
+router.post(
+    "/chapters/:uuid/submit",
+    authMiddleware,
+    roleMiddleware(["PARTICIPANT"]),
+    contestController.submitChapterResults
+);
+
+router.get(
+    "/chapters/:uuid/participant-status",
+    authMiddleware,
+    roleMiddleware(["PARTICIPANT"]),
+    contestController.getParticipantStatus
+)
+
+router.get("/list", authMiddleware, contestController.getContestList);
+
 router.get(
     "/chapters/:uuid/test-file",
-    authMiddleware, 
+    authMiddleware,
     contestController.getChapterTestFile
 )
 
