@@ -2,12 +2,14 @@ import { Command, Args } from "@oclif/core";
 import { isAuthenticated } from "../utils/auth.js";
 import { apiRequest } from "../utils/api.js";
 import { success, error } from "../utils/helpers.js";
-import { join } from "path";
+import { join, dirname, resolve } from "path";
 import { writeFileSync, mkdirSync, existsSync, readFileSync } from "fs";
 import { execa } from "execa";
 import { createHash } from "crypto";
 import axios from "axios";
 import os from "os";
+import fsExtra from "fs-extra";
+import { fileURLToPath } from "url";
 
 function getGlobalContestDir(contestId: string): string {
     const homeDir = os.homedir();
@@ -59,11 +61,62 @@ export default class Run extends Command {
             executionTime: 0,
         };
 
+        console.log(output);
+
         try {
-            // Vitest JSON reporter output
-            const jsonMatch = output.match(/\{[\s\S]*"testResults"[\s\S]*\}/);
-            if (jsonMatch) {
-                const data = JSON.parse(jsonMatch[0]);
+            // Try to extract JSON from output
+            // Vitest outputs JSON on a single line, so look for lines that start with {
+            const lines = output.split('\n');
+            let data: any = null;
+            
+            // Strategy 1: Find the line that contains the full JSON object
+            // Look for a line that starts with { and contains numTotalTests
+            for (const line of lines) {
+                const trimmed = line.trim();
+                if (trimmed.startsWith('{') && trimmed.includes('"numTotalTests"')) {
+                    try {
+                        data = JSON.parse(trimmed);
+                        break;
+                    } catch (e) {
+                        // Continue searching
+                    }
+                }
+            }
+            
+            // Strategy 2: If not found, try to find JSON with testResults
+            if (!data) {
+                for (const line of lines) {
+                    const trimmed = line.trim();
+                    if (trimmed.startsWith('{') && trimmed.includes('"testResults"')) {
+                        try {
+                            data = JSON.parse(trimmed);
+                            break;
+                        } catch (e) {
+                            // Continue searching
+                        }
+                    }
+                }
+            }
+            
+            // Strategy 3: Try regex-based extraction as fallback
+            if (!data) {
+                const jsonMatch = output.match(/\{[\s\S]*"numTotalTests"[\s\S]*\}/);
+                if (jsonMatch) {
+                    try {
+                        data = JSON.parse(jsonMatch[0]);
+                    } catch (e) {
+                        // Continue to fallback
+                    }
+                }
+            }
+
+            if (data) {
+                // Use root-level counts if available (most reliable)
+                if (typeof data.numTotalTests === "number" && data.numTotalTests > 0) {
+                    result.total = data.numTotalTests;
+                    result.passed = data.numPassedTests || 0;
+                    result.failed = data.numFailedTests || 0;
+                }
 
                 if (data.testResults && Array.isArray(data.testResults)) {
                     let testNumber = 0;
@@ -84,9 +137,6 @@ export default class Run extends Command {
                                     // Extract error type from failure message
                                     const errorMatch = test.failureMessages?.[0]?.match(/(\w+Error)/);
                                     testCase.error = errorMatch ? errorMatch[1] : "AssertionError";
-                                    result.failed++;
-                                } else {
-                                    result.passed++;
                                 }
 
                                 result.testCases.push(testCase);
@@ -94,7 +144,13 @@ export default class Run extends Command {
                         }
                     });
 
-                    result.total = result.passed + result.failed;
+                    // If we didn't get counts from root level, calculate from test cases
+                    if (result.total === 0 && result.testCases.length > 0) {
+                        result.total = result.testCases.length;
+                        result.passed = result.testCases.filter(tc => tc.status === "passed").length;
+                        result.failed = result.testCases.filter(tc => tc.status === "failed").length;
+                    }
+
                     result.executionTime = data.testResults.reduce(
                         (sum: number, file: any) => sum + (file.duration || 0),
                         0
@@ -256,29 +312,83 @@ export default class Run extends Command {
                     packageJson.devDependencies?.["@devblitz/testkit"];
 
                 if (!hasTestkit && testFileContent.includes("@devblitz/testkit")) {
-                    let packageManager = "npm";
-                    try {
-                        await execa("npm", ["--version"], { stdio: "pipe" });
-                    } catch {
-                        try {
-                            await execa("bun", ["--version"], { stdio: "pipe" });
-                            packageManager = "bun";
-                        } catch {
-                            await execa("pnpm", ["--version"], { stdio: "pipe" });
-                            packageManager = "pnpm";
+                    // Copy testkit package from CLI's node_modules or workspace
+                    // Find the testkit package location - try multiple strategies
+                    let testkitSourceDir: string | null = null;
+                    
+                    // Strategy 1: Check environment variable (for local testing)
+                    const envTestkitPath = process.env.DEVBLITZ_TESTKIT_PATH;
+                    if (envTestkitPath && existsSync(envTestkitPath)) {
+                        testkitSourceDir = envTestkitPath;
+                    }
+                    
+                    // Strategy 2: Find from current file location (when running from dist/)
+                    if (!testkitSourceDir) {
+                        const currentFileUrl = import.meta.url;
+                        const currentFilePath = fileURLToPath(currentFileUrl);
+                        const cliCommandsDir = dirname(currentFilePath);
+                        const cliSrcDir = dirname(cliCommandsDir);
+                        const cliPackageDir = dirname(dirname(cliSrcDir));
+                        
+                        // Check CLI's node_modules first
+                        const cliNodeModulesTestkit = join(cliPackageDir, "node_modules", "@devblitz", "testkit");
+                        if (existsSync(cliNodeModulesTestkit)) {
+                            testkitSourceDir = cliNodeModulesTestkit;
+                        } else {
+                            // Check workspace location relative to CLI package
+                            const workspaceRoot = join(cliPackageDir, "..", "..");
+                            const workspaceTestkit = join(workspaceRoot, "apps", "testkit");
+                            if (existsSync(workspaceTestkit)) {
+                                testkitSourceDir = workspaceTestkit;
+                            }
                         }
                     }
-
-                    const installCmd = packageManager === "bun" ? "bun" : packageManager;
-                    const installArgs =
-                        packageManager === "bun"
-                            ? ["add", "-d", "@devblitz/testkit"]
-                            : ["add", "-D", "@devblitz/testkit"];
-
-                    await execa(installCmd, installArgs, {
-                        cwd: contestDir,
-                        stdio: "pipe",
-                    });
+                    
+                    // Strategy 3: Find workspace root from process.cwd() (for local dev)
+                    if (!testkitSourceDir) {
+                        let cwd = process.cwd();
+                        const root = resolve("/");
+                        while (cwd !== root) {
+                            const testkitPath = join(cwd, "apps", "testkit");
+                            if (existsSync(testkitPath)) {
+                                testkitSourceDir = testkitPath;
+                                break;
+                            }
+                            const parent = resolve(cwd, "..");
+                            if (parent === cwd) break;
+                            cwd = parent;
+                        }
+                    }
+                    
+                    if (!testkitSourceDir || !existsSync(testkitSourceDir)) {
+                        error("Testkit package not found. Please ensure @devblitz/testkit is installed or the workspace is properly set up.");
+                        error(`Searched locations:`);
+                        error(`  - DEVBLITZ_TESTKIT_PATH env var: ${process.env.DEVBLITZ_TESTKIT_PATH || "not set"}`);
+                        error(`  - Workspace root from cwd: ${process.cwd()}`);
+                        this.exit(1);
+                    }
+                    
+                    const testkitDestDir = join(contestDir, "node_modules", "@devblitz", "testkit");
+                    mkdirSync(testkitDestDir, { recursive: true });
+                    
+                    // Copy package.json
+                    const testkitPackageJson = JSON.parse(readFileSync(join(testkitSourceDir, "package.json"), "utf-8"));
+                    // Remove workspace dependencies that won't work outside the monorepo
+                    const cleanPackageJson = {
+                        ...testkitPackageJson,
+                        devDependencies: {},
+                    };
+                    writeFileSync(join(testkitDestDir, "package.json"), JSON.stringify(cleanPackageJson, null, 2));
+                    
+                    // Copy dist directory
+                    const distSource = join(testkitSourceDir, "dist");
+                    const distDest = join(testkitDestDir, "dist");
+                    if (existsSync(distSource)) {
+                        fsExtra.copySync(distSource, distDest);
+                    } else {
+                        error("Testkit dist directory not found. Please build testkit first: pnpm build");
+                        this.exit(1);
+                    }
                 }
             }
 

@@ -924,7 +924,7 @@ const retryPublish = async (req: Request, res: Response) => {
 
 const submitChapterResults = async (req: Request, res: Response) => {
     try {
-        const { chapterUuid } = req.params;
+        const { uuid: chapterUuid } = req.params;
         const { id: participant_id } = req.user;
 
         const { success, error, data } = submitChapterResultsSchema.safeParse(req.body);
@@ -1011,7 +1011,7 @@ const submitChapterResults = async (req: Request, res: Response) => {
 const submissionHistory = async (req: Request, res: Response) => {
     try {
         const { id: participant_id } = req.user;
-        const { chapterUuid } = req.params;
+        const { uuid: chapterUuid } = req.params;
 
         const history = await submissionService.getSubmissionHistory(participant_id, chapterUuid as string);
 

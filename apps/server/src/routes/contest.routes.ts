@@ -65,7 +65,7 @@ router.post(
 );
 
 router.get(
-    "/chapters/:uuid/participant-status",
+    "/:id/participant-status",
     authMiddleware,
     roleMiddleware(["PARTICIPANT"]),
     contestController.getParticipantStatus
