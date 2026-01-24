@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { ModeToggle } from "./mode-toggle";
 import UserMenu from "./user-menu";
+import Image from "next/image";
 
 type HeaderVariant = "participant" | "organizer" | "public";
 
@@ -16,8 +17,6 @@ const participantLinks = [
 ] as const;
 
 const organizerLinks = [
-  { to: "/", label: "Home" },
-  { to: "/org/dashboard", label: "Dashboard" },
 ] as const;
 
 const publicLinks = [
@@ -43,10 +42,16 @@ export default function Header({ variant = "public" }: HeaderProps) {
 
   return (
     <div>
-      <div className="flex flex-row items-center justify-between px-4 py-2">
+      <div className="flex flex-row items-center justify-between px-6 py-2">
         <div className="flex items-center gap-6">
           <Link href="/" className="text-xl font-bold">
-            DevBlitz
+            <Image
+              src="/logo.svg"
+              alt="DevBlitz"
+              width={100}
+              height={100}
+              className="w-25 h-12 object-contain"
+            />
           </Link>
           {portalLabel && (
             <span className="rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
@@ -72,7 +77,7 @@ export default function Header({ variant = "public" }: HeaderProps) {
           <UserMenu variant={variant} />
         </div>
       </div>
-      <hr />
+      <hr className="border-border"/>
     </div>
   );
 }

@@ -1,0 +1,143 @@
+"use client";
+
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { BookOpen, Target, Award } from "lucide-react";
+import { DownloadTestFileButton } from "./download-test-file-button";
+import type { ChapterDetail } from "@/types/participant";
+import { getChapterCompletionPercentage } from "@/lib/participant-utils";
+
+interface ChapterHeaderProps {
+  chapter: ChapterDetail;
+  contestId: string;
+  onTestFileDownloaded?: () => void;
+}
+
+export function ChapterHeader({
+  chapter,
+  contestId,
+  onTestFileDownloaded,
+}: ChapterHeaderProps) {
+  const progress = chapter.userProgress
+    ? getChapterCompletionPercentage(
+        chapter.userProgress.passedTests,
+        chapter.totalTests
+      )
+    : 0;
+
+  const getTestFileStatusColor = (status: string) => {
+    switch (status) {
+      case "READY":
+        return "bg-green-500/10 text-green-500 border-green-500/20";
+      case "GENERATING":
+        return "bg-amber-500/10 text-amber-500 border-amber-500/20";
+      case "FAILED":
+        return "bg-red-500/10 text-red-500 border-red-500/20";
+      default:
+        return "bg-gray-500/10 text-gray-500 border-gray-500/20";
+    }
+  };
+
+  return (
+    <Card className="rounded-2xl">
+      <CardHeader>
+        <div className="flex items-start justify-between mb-2">
+          <div className="flex-1">
+            <div className="flex items-center gap-2 mb-2">
+              <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20">
+                Chapter {chapter.order}
+              </Badge>
+              <Badge
+                variant="outline"
+                className={getTestFileStatusColor(chapter.testFileStatus)}
+              >
+                {chapter.testFileStatus}
+              </Badge>
+            </div>
+            <CardTitle className="text-2xl mb-2">{chapter.name}</CardTitle>
+            {chapter.description && (
+              <p className="text-muted-foreground">{chapter.description}</p>
+            )}
+          </div>
+
+          {/* Download Button */}
+          {chapter.testFileStatus === "READY" && (
+            <DownloadTestFileButton
+              chapterUuid={chapter.uuid}
+              chapterName={chapter.name}
+              onDownloaded={onTestFileDownloaded}
+            />
+          )}
+        </div>
+      </CardHeader>
+
+      <CardContent>
+        <div className="grid gap-4 md:grid-cols-4 mb-4">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-blue-500/10">
+              <BookOpen className="size-5 text-blue-500" />
+            </div>
+            <div>
+              <div className="text-2xl font-bold">{chapter.totalTests}</div>
+              <div className="text-xs text-muted-foreground">Total Tests</div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-green-500/10">
+              <Target className="size-5 text-green-500" />
+            </div>
+            <div>
+              <div className="text-2xl font-bold">{chapter.minPassThreshold}%</div>
+              <div className="text-xs text-muted-foreground">Pass Threshold</div>
+            </div>
+          </div>
+
+          {chapter.userProgress && (
+            <>
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-amber-500/10">
+                  <Award className="size-5 text-amber-500" />
+                </div>
+                <div>
+                  <div className="text-2xl font-bold">
+                    {chapter.userProgress.passedTests}/{chapter.totalTests}
+                  </div>
+                  <div className="text-xs text-muted-foreground">Tests Passed</div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-purple-500/10">
+                  <Award className="size-5 text-purple-500" />
+                </div>
+                <div>
+                  <div className="text-2xl font-bold">
+                    {chapter.userProgress.earnedPoints}/{chapter.userProgress.maxPoints}
+                  </div>
+                  <div className="text-xs text-muted-foreground">Points Earned</div>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Progress Bar */}
+        {chapter.userProgress && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-muted-foreground">Overall Progress</span>
+              <span className="font-semibold">{progress}%</span>
+            </div>
+            <div className="w-full bg-muted rounded-full h-2">
+              <div
+                className="bg-primary h-2 rounded-full transition-all"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

@@ -56,7 +56,11 @@ export default function UserMenu({ variant = "public" }: UserMenuProps) {
         <DropdownMenuGroup>
           <DropdownMenuLabel>My Account</DropdownMenuLabel>
           <DropdownMenuSeparator />
-          <DropdownMenuItem>{session.user.email}</DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() => {
+              router.push(variant === "participant" ? "/settings" : "/org/settings");
+            }}
+          >Settings</DropdownMenuItem>
           <DropdownMenuItem
             variant="destructive"
             onClick={() => {

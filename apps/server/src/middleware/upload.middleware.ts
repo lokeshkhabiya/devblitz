@@ -97,18 +97,9 @@ export const handleDocumentUpload = (
             return;
         }
 
-        const isMultipartRequest = req.headers["content-type"]?.includes(
-            "multipart/form-data"
-        );
-        if (!req.file && isMultipartRequest) {
-            res.status(400).json({
-                success: false,
-                message:
-                    "Invalid file type. Only PDF, DOC, and DOCX files are allowed. Make sure the file field name is 'prd'.",
-            });
-            return;
-        }
-
+        // Only validate file if one is provided
+        // If no file is provided, allow the request to proceed
+        // The controller will validate that either prdFile or prdUrl is present
         if (req.file) {
             req.file.originalname = formatFileName(req.file.originalname);
         }

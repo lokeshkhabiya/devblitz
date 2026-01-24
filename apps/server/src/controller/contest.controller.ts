@@ -54,7 +54,11 @@ const createContest = async (req: Request, res: Response) => {
 
         const now = new Date();
 
-        if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
+        // Convert string dates to Date objects or null
+        const startDateObj = startDate ? new Date(startDate) : null;
+        const endDateObj = endDate ? new Date(endDate) : null;
+
+        if (startDateObj && endDateObj && startDateObj > endDateObj) {
             return res.status(400).json({
                 success: false,
                 message:
@@ -62,7 +66,7 @@ const createContest = async (req: Request, res: Response) => {
             });
         }
 
-        if (startDate && new Date(startDate) < now) {
+        if (startDateObj && startDateObj < now) {
             return res.status(400).json({
                 success: false,
                 message: "Start date must be in the future",
@@ -76,8 +80,8 @@ const createContest = async (req: Request, res: Response) => {
                 prdUrl,
                 prdText,
                 organizerId: organizer_id,
-                startDate,
-                endDate,
+                startDate: startDateObj,
+                endDate: endDateObj,
                 isTimed: isTimed === "true" ? true : false,
                 status: "DRAFT",
             },
@@ -113,6 +117,7 @@ const createContest = async (req: Request, res: Response) => {
                     contestId: contest.id,
                     name: chapter.name,
                     description: chapter.description,
+                    expectations: chapter.expectations,
                     uuid: crypto.randomUUID(),
                     order: chapter.order,
                     totalTests: chapter.totalTests,
@@ -152,34 +157,112 @@ const createContest = async (req: Request, res: Response) => {
 const getContest = async (req: Request, res: Response) => {
     try {
         const { id } = req.params;
-        const { id: organizer_id } = req.user;
+        const { id: user_id, role } = req.user;
 
-        const contest = await prisma.contest.findUnique({
-            where: {
-                id: id as string,
-                organizerId: organizer_id,
-            },
-            include: {
-                chapters: {
-                    include: {
-                        tests: true,
+        // Normalize legacy roles: DOCTOR -> PARTICIPANT
+        const normalizedRole = role === "DOCTOR" ? "PARTICIPANT" : role;
+
+        if (normalizedRole === "ORGANIZER") {
+            const contest = await prisma.contest.findUnique({
+                where: {
+                    id: id as string,
+                    organizerId: user_id,
+                },
+                include: {
+                    chapters: {
+                        include: {
+                            tests: true,
+                        },
                     },
                 },
-            },
-        });
+            });
 
-        if (!contest) {
-            return res.status(404).json({
-                success: false,
-                message: "Contest not found",
+            if (!contest) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Contest not found",
+                });
+            }
+
+            return res.status(200).json({
+                success: true,
+                message: "Contest fetched successfully",
+                data: contest,
+            });
+        } else {
+            // PARTICIPANT role
+            const contest = await prisma.contest.findUnique({
+                where: {
+                    id: id as string,
+                    status: { in: ["UPCOMING", "ACTIVE"] },
+                },
+                select: {
+                    id: true,
+                    name: true,
+                    description: true,
+                    status: true,
+                    startDate: true,
+                    endDate: true,
+                    isTimed: true,
+                    rulesJson: true,
+                    publishedAt: true,
+                    createdAt: true,
+                    updatedAt: true,
+                    _count: {
+                        select: {
+                            chapters: true,
+                            userContests: true,
+                        }
+                    },
+                    userContests: {
+                        where: {
+                            userId: user_id
+                        },
+                        select: {
+                            id: true,
+                            totalPoints: true,
+                            currentChapter: true,
+                        }
+                    }
+                }
+            });
+
+            if (!contest) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Contest not found",
+                });
+            }
+
+            // Transform data to include isJoined and userProgress
+            const transformedContest = {
+                id: contest.id,
+                name: contest.name,
+                description: contest.description,
+                status: contest.status,
+                startDate: contest.startDate,
+                endDate: contest.endDate,
+                isTimed: contest.isTimed,
+                rulesJson: contest.rulesJson,
+                publishedAt: contest.publishedAt,
+                createdAt: contest.createdAt,
+                updatedAt: contest.updatedAt,
+                totalChapters: contest._count.chapters,
+                totalParticipants: contest._count.userContests,
+                isJoined: contest.userContests.length > 0,
+                userProgress: contest.userContests.length > 0 ? {
+                    totalPoints: contest.userContests[0]?.totalPoints,
+                    currentChapter: contest.userContests[0]?.currentChapter ?? 0,
+                    rank: 0,
+                } : undefined
+            };
+
+            return res.status(200).json({
+                success: true,
+                message: "Contest fetched successfully",
+                data: transformedContest,
             });
         }
-
-        return res.status(200).json({
-            success: true,
-            message: "Contest fetched successfully",
-            data: contest,
-        });
     } catch (error) {
         console.error("Error while getting contest:", error);
         return res.status(500).json({
@@ -1083,34 +1166,304 @@ const getContestList = async (req: Request, res: Response) => {
             const contests = await prisma.contest.findMany({
                 where: {
                     organizerId: id,
+                },
+                select: {
+                    id: true,
+                    name: true,
+                    status: true,
+                    startDate: true,
+                    endDate: true,
+                    isTimed: true,
+                    publishedAt: true,
+                    createdAt: true,
+                    updatedAt: true,
+                    _count: {
+                        select: {
+                            chapters: true,
+                        }
+                    }
                 }
             });
 
             return res.status(200).json({
                 success: true,
                 message: "Contest list fetched successfully",
-                data: contests
+                data: { contests }
             })
-        } else { 
+        } else {
             const contests = await prisma.contest.findMany({
                 where: {
-                    status: "ACTIVE"
+                    status: { in: ["UPCOMING", "ACTIVE"] },
+                    // startDate: { gte: new Date() },
+                },
+                select: {
+                    id: true,
+                    name: true,
+                    description: true,
+                    status: true,
+                    startDate: true,
+                    endDate: true,
+                    isTimed: true,
+                    rulesJson: true,
+                    publishedAt: true,
+                    createdAt: true,
+                    updatedAt: true,
+                    _count: {
+                        select: {
+                            chapters: true,
+                            userContests: true,
+                        }
+                    },
+                    userContests: {
+                        where: {
+                            userId: id
+                        },
+                        select: {
+                            id: true,
+                            totalPoints: true,
+                            currentChapter: true,
+                        }
+                    }
                 }
             })
+
+            // Transform data to include isJoined and userProgress
+            const transformedContests = contests.map(contest => ({
+                id: contest.id,
+                name: contest.name,
+                description: contest.description,
+                status: contest.status,
+                startDate: contest.startDate,
+                endDate: contest.endDate,
+                isTimed: contest.isTimed,
+                rulesJson: contest.rulesJson,
+                publishedAt: contest.publishedAt,
+                createdAt: contest.createdAt,
+                updatedAt: contest.updatedAt,
+                totalChapters: contest._count.chapters,
+                totalParticipants: contest._count.userContests,
+                isJoined: contest.userContests.length > 0,
+                userProgress: contest.userContests.length > 0 ? {
+                    totalPoints: contest.userContests[0]?.totalPoints,
+                    currentChapter: contest.userContests[0]?.currentChapter ?? 0,
+                    rank: 0,
+                } : undefined
+            }))
 
             return res.status(200).json({
                 success: true,
                 message: "Contest list fetched successfully",
-                data: contests
+                data: { contests: transformedContests }
             })
         }
 
     } catch (error) {
-        console.log("Error while getting contest list:", error);
         return res.status(500).json({
             success: false,
             message: "Internal server error"
         })
+    }
+}
+
+const unlockTest = async (req: Request, res: Response) => {
+    try {
+        const { uuid, testId } = req.params;
+        const userId = req.user.id;
+
+        // 1. Find chapter by uuid
+        const chapter = await prisma.chapter.findUnique({
+            where: { uuid: uuid as string },
+            include: {
+                tests: true,
+                contest: {
+                    select: {
+                        id: true,
+                        status: true,
+                    }
+                }
+            }
+        });
+
+        if (!chapter) {
+            return res.status(404).json({
+                success: false,
+                message: "Chapter not found"
+            });
+        }
+
+        // Check if contest is active
+        if (chapter.contest.status !== "ACTIVE") {
+            return res.status(400).json({
+                success: false,
+                message: "Contest is not active"
+            });
+        }
+
+        // 2. Find userContest to verify participation
+        const userContest = await prisma.userContest.findUnique({
+            where: {
+                userId_contestId: {
+                    userId,
+                    contestId: chapter.contest.id
+                }
+            }
+        });
+
+        if (!userContest) {
+            return res.status(403).json({
+                success: false,
+                message: "You have not joined this contest"
+            });
+        }
+
+        // 3. Find the test
+        const test = chapter.tests.find(t => t.id === testId);
+        if (!test) {
+            return res.status(404).json({
+                success: false,
+                message: "Test not found"
+            });
+        }
+
+        // 4. Find existing TestResult for this test
+        const testResult = await prisma.testResult.findUnique({
+            where: {
+                userContestId_testId: {
+                    userContestId: userContest.id,
+                    testId: test.id
+                }
+            }
+        });
+
+        if (!testResult) {
+            return res.status(404).json({
+                success: false,
+                message: "Test result not found. Submit results first."
+            });
+        }
+
+        // 5. Validate: test failed and locked
+        if (testResult.passed) {
+            return res.status(400).json({
+                success: false,
+                message: "Cannot unlock a passed test"
+            });
+        }
+
+        if (!test.isLockedOnFail) {
+            return res.status(400).json({
+                success: false,
+                message: "This test is not locked"
+            });
+        }
+
+        if (testResult.viewed) {
+            return res.status(400).json({
+                success: false,
+                message: "Test already unlocked"
+            });
+        }
+
+        // 6. Check balance
+        if (userContest.totalPoints < test.unlockCost) {
+            return res.status(400).json({
+                success: false,
+                message: `Insufficient points. You need ${test.unlockCost} points but have ${userContest.totalPoints} points.`
+            });
+        }
+
+        // 7. Deduct points and update TestResult
+        const [updatedUserContest, updatedTestResult] = await prisma.$transaction([
+            prisma.userContest.update({
+                where: { id: userContest.id },
+                data: {
+                    totalPoints: {
+                        decrement: test.unlockCost
+                    }
+                }
+            }),
+            prisma.testResult.update({
+                where: {
+                    userContestId_testId: {
+                        userContestId: userContest.id,
+                        testId: test.id
+                    }
+                },
+                data: {
+                    viewed: true
+                }
+            })
+        ]);
+
+        // 8. Update leaderboard
+        await leaderboardService.updateUserScore(
+            chapter.contest.id,
+            userId,
+            updatedUserContest.totalPoints
+        );
+
+        // 9. Return updated TestResult
+        return res.status(200).json({
+            success: true,
+            message: "Test unlocked successfully",
+            data: {
+                testResult: updatedTestResult,
+                newBalance: updatedUserContest.totalPoints
+            }
+        });
+
+    } catch (error) {
+        console.error("Error unlocking test:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    }
+};
+
+const getChapter = async (req: Request, res: Response) => {
+    try {
+        const { uuid } = req.params;
+        const userId = req.user.id;
+
+        const chapter = await prisma.chapter.findUnique({
+            where: { uuid: uuid as string },
+            include: {
+                tests: true,
+                contest: {
+                    select: {
+                        id: true,
+                        status: true,
+                    }
+                }
+            }
+        });
+
+        if (!chapter) {
+            return res.status(404).json({
+                success: false,
+                message: "Chapter not found"
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Chapter fetched successfully",
+            data: chapter
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: "Chapter fetched successfully",
+            data: chapter
+        });
+
+    } catch (error) {
+        console.error("Error while getting chapter:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
     }
 }
 
@@ -1128,5 +1481,7 @@ export const contestController = {
     submissionHistory,
     getParticipantStatus,
     getLeaderboard,
-    getContestList
+    getContestList,
+    unlockTest,
+    getChapter
 };

@@ -351,6 +351,26 @@ export class SubmissionService {
 
 		if (!userContest) {
 			// User hasn't joined the contest yet
+			// Return chapters with all locked except first one
+			const chapters = contest.chapters.map((chapter, index) => {
+				const maxPoints = chapter.tests.reduce((sum, t) => sum + t.points, 0);
+				return {
+					id: chapter.id,
+					uuid: chapter.uuid,
+					name: chapter.name,
+					order: chapter.order,
+					description: chapter.description,
+					totalTests: chapter.tests.length,
+					passedTests: 0,
+					earnedPoints: 0,
+					maxPoints,
+					status: index === 0 ? "in-progress" : "locked" as const,
+					isUnlocked: index === 0,
+					minPassThreshold: chapter.minPassThreshold,
+					testFileStatus: chapter.testFileStatus || "NONE"
+				};
+			});
+
 			return {
 				contest: {
 					id: contest.id,
@@ -358,7 +378,8 @@ export class SubmissionService {
 					description: contest.description || '',
 					status: contest.status,
 					startDate: contest.startDate,
-					endDate: contest.endDate
+					endDate: contest.endDate,
+					isTimed: contest.isTimed
 				},
 				participant: {
 					totalScore: 0,
@@ -367,6 +388,7 @@ export class SubmissionService {
 					chaptersCompleted: 0,
 					totalChapters: contest.chapters.length
 				},
+				chapters,
 				recentSubmissions: []
 			};
 		}
@@ -384,6 +406,79 @@ export class SubmissionService {
 
 		const recentSubmissions = await this.getRecentSubmissions(userContest.id);
 
+		// Build chapters array with progress information
+		const chapters = contest.chapters.map((chapter, index) => {
+			const chapterTests = chapter.tests;
+			const chapterTestIds = chapterTests.map(t => t.id);
+			
+			// Get test results for this chapter
+			const chapterTestResults = userContest.testResults.filter(
+				result => chapterTestIds.includes(result.testId)
+			);
+			
+			// Calculate passed tests and points
+			const passedTests = chapterTestResults.filter(r => r.passed).length;
+			const earnedPoints = chapterTestResults
+				.filter(r => r.passed)
+				.reduce((sum, r) => {
+					const test = chapterTests.find(t => t.id === r.testId);
+					return sum + (test?.points || 0);
+				}, 0);
+			const maxPoints = chapterTests.reduce((sum, t) => sum + t.points, 0);
+			
+			// Determine if chapter is unlocked
+			// Chapter 1 is always unlocked when contest starts
+			let isUnlocked = index === 0;
+			
+			if (index > 0) {
+				// Check if previous chapter meets minPassThreshold
+				const previousChapter = contest.chapters[index - 1];
+				const previousChapterTestIds = previousChapter.tests.map(t => t.id);
+				const previousChapterResults = userContest.testResults.filter(
+					result => previousChapterTestIds.includes(result.testId)
+				);
+				const previousPassedTests = previousChapterResults.filter(r => r.passed).length;
+				const previousTotalTests = previousChapter.tests.length;
+				
+				if (previousTotalTests > 0) {
+					const passRate = (previousPassedTests / previousTotalTests) * 100;
+					isUnlocked = passRate >= previousChapter.minPassThreshold;
+				}
+			}
+			
+			// Determine status
+			let status: "locked" | "in-progress" | "completed" = "locked";
+			if (isUnlocked) {
+				const passRate = chapterTests.length > 0 
+					? (passedTests / chapterTests.length) * 100 
+					: 0;
+				
+				if (passRate >= chapter.minPassThreshold && passedTests === chapterTests.length) {
+					status = "completed";
+				} else if (passedTests > 0) {
+					status = "in-progress";
+				} else {
+					status = "in-progress"; // Unlocked but not started
+				}
+			}
+			
+			return {
+				id: chapter.id,
+				uuid: chapter.uuid,
+				name: chapter.name,
+				order: chapter.order,
+				description: chapter.description,
+				totalTests: chapterTests.length,
+				passedTests,
+				earnedPoints,
+				maxPoints,
+				status,
+				isUnlocked,
+				minPassThreshold: chapter.minPassThreshold,
+				testFileStatus: chapter.testFileStatus || "NONE"
+			};
+		});
+
 		return {
 			contest: {
 				id: contest.id,
@@ -391,7 +486,8 @@ export class SubmissionService {
 				description: contest.description || '',
 				status: contest.status,
 				startDate: contest.startDate,
-				endDate: contest.endDate
+				endDate: contest.endDate,
+				isTimed: contest.isTimed
 			},
 			participant: {
 				totalScore: userContest.totalPoints,
@@ -400,6 +496,7 @@ export class SubmissionService {
 				chaptersCompleted,
 				totalChapters: contest.chapters.length
 			},
+			chapters,
 			recentSubmissions
 		};
 	}

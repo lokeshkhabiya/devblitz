@@ -14,10 +14,16 @@ router.post(
     contestController.createContest
 );
 
+router.get("/list", 
+    authMiddleware,
+    roleMiddleware(["ORGANIZER","PARTICIPANT"]),
+    contestController.getContestList
+);
+
 router.get(
     "/:id",
     authMiddleware,
-    roleMiddleware(["ORGANIZER"]),
+    roleMiddleware(["ORGANIZER", "PARTICIPANT"]),
     contestController.getContest
 );
 
@@ -71,12 +77,39 @@ router.get(
     contestController.getParticipantStatus
 )
 
-router.get("/list", authMiddleware, contestController.getContestList);
+router.get(
+    "/:id/chapters/:uuid",
+    authMiddleware,
+    roleMiddleware(["PARTICIPANT"]),
+    contestController.getChapter
+)
 
 router.get(
     "/chapters/:uuid/test-file",
     authMiddleware,
     contestController.getChapterTestFile
-)
+);
+
+router.post(
+    "/chapters/:uuid/unlock-test/:testId",
+    authMiddleware,
+    roleMiddleware(["PARTICIPANT"]),
+    contestController.unlockTest
+);
+
+router.get("/:id/leaderboard", 
+    authMiddleware, 
+    contestController.getLeaderboard
+);
+router.get("/chapters/:uuid/history", 
+    authMiddleware, 
+    roleMiddleware(["ORGANIZER"]), 
+    contestController.submissionHistory
+);
+router.delete("/:id", 
+    authMiddleware, 
+    roleMiddleware(["ORGANIZER"]), 
+    contestController.deleteContest
+);
 
 export default router;

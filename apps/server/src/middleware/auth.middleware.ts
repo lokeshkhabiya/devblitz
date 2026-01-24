@@ -15,12 +15,14 @@ declare global {
 }
 
 export const authMiddleware = async (req: Request, res: Response, next: NextFunction) => {
+	console.log(`[authMiddleware] ${req.method} ${req.path}`);
 	try {
 		const session = await auth.api.getSession({
 			headers: req.headers,
 		});
 
 		if (!session) {
+			console.log("[authMiddleware] No session found");
 			return res.status(401).json({ message: "Unauthorized" });
 		}
 
