@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Lock, AlertTriangle, Coins } from "lucide-react";
-import { apiClient } from "@/lib/api-client";
+import { unlockTest } from "@/api/operations/contest-apis";
 import { toast } from "sonner";
 import type { TestCaseResult } from "@/types/participant";
 
@@ -37,12 +37,7 @@ export function TestUnlockDialog({
   const handleUnlock = async () => {
     setIsUnlocking(true);
     try {
-      const response = await apiClient(
-        `/chapters/${chapterUuid}/unlock-test/${test.testId}`,
-        {
-          method: "POST",
-        }
-      );
+      const response = await unlockTest(chapterUuid, test.testId);
 
       if (response.success) {
         toast.success("Test unlocked successfully!");

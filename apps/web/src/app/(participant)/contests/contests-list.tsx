@@ -1,69 +1,93 @@
 "use client";
 
-import { useState } from "react";
-import useSWR from "swr";
+import { useState, useEffect, useMemo } from "react";
 import type { Session } from "@/lib/auth-client";
-import { apiClient } from "@/lib/api-client";
+import { listContests } from "@/api/operations/contest-apis";
 import { ContestCard } from "@/components/participant/contest-card";
 import { ContestFilters } from "@/components/participant/contest-filters";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useDebounce } from "@/hooks/use-debounce";
 import type { Contest } from "@/types/participant";
 
 interface ContestsListProps {
   session: Session;
 }
 
-const fetcher = async <T,>(url: string): Promise<T> => {
-  const response = await apiClient<T>(url);
-  if (!response.data) {
-    throw new Error(response.message || response.error || "Failed to fetch data");
-  }
-  return response.data;
-};
-
 export default function ContestsList({ session }: ContestsListProps) {
   const [filter, setFilter] = useState<"all" | "joined" | "not-joined" | "completed">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<"date" | "name" | "popularity">("date");
+  const [contests, setContests] = useState<Contest[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<Error | null>(null);
 
-  const { data, error, isLoading } = useSWR<{ contests: Contest[] }>(
-    "/api/contest/list",
-    fetcher<{ contests: Contest[] }>,
-    { refreshInterval: 30000 }
-  );
+  // Debounce search query to avoid excessive API calls
+  const debouncedSearchQuery = useDebounce(searchQuery, 500);
 
-  const contests = data?.contests || [];
+  // Build status filter based on client-side filter
+  const statusFilter = useMemo(() => {
+    if (filter === "completed") {
+      return "COMPLETED";
+    }
+    // For "all", "joined", "not-joined" - we want UPCOMING and ACTIVE (default participant filter)
+    return "UPCOMING,ACTIVE";
+  }, [filter]);
 
-  // Apply filters
-  const filteredContests = contests
-    .filter((contest) => {
-      // Filter by join status
+  // Map sortBy to server-side sortBy values
+  const serverSortBy = useMemo(() => {
+    if (sortBy === "name") return "name";
+    if (sortBy === "popularity") return "popularity";
+    return "latest"; // "date" maps to "latest"
+  }, [sortBy]);
+
+  useEffect(() => {
+    let isMounted = true;
+    let intervalId: NodeJS.Timeout;
+
+    const fetchContests = async () => {
+      try {
+        setIsLoading(true);
+        const response = await listContests({
+          search: debouncedSearchQuery || undefined,
+          status: statusFilter,
+          sortBy: serverSortBy,
+        });
+
+        if (!response.data) {
+          throw new Error(response.message || response.error || "Failed to fetch data");
+        }
+        if (isMounted) {
+          setContests(response.data.contests);
+          setIsLoading(false);
+          setError(null);
+        }
+      } catch (err) {
+        if (isMounted) {
+          setError(err instanceof Error ? err : new Error("Failed to fetch contests"));
+          setIsLoading(false);
+        }
+      }
+    };
+
+    fetchContests();
+    intervalId = setInterval(fetchContests, 30000);
+
+    return () => {
+      isMounted = false;
+      clearInterval(intervalId);
+    };
+  }, [debouncedSearchQuery, statusFilter, serverSortBy]);
+
+  // Apply client-side filters (only for join status, since server handles search/status/sort)
+  const filteredContests = useMemo(() => {
+    return contests.filter((contest) => {
+      // Filter by join status (client-side only)
       if (filter === "joined" && !contest.isJoined) return false;
       if (filter === "not-joined" && contest.isJoined) return false;
-      if (filter === "completed" && contest.status !== "COMPLETED") return false;
-
-      // Search filter
-      if (searchQuery) {
-        const query = searchQuery.toLowerCase();
-        return (
-          contest.name.toLowerCase().includes(query) ||
-          contest.description?.toLowerCase().includes(query)
-        );
-      }
-
+      // "completed" filter is handled server-side via statusFilter
       return true;
-    })
-    .sort((a, b) => {
-      // Sort by selected criteria
-      if (sortBy === "name") {
-        return a.name.localeCompare(b.name);
-      }
-      if (sortBy === "popularity") {
-        return (b.totalParticipants || 0) - (a.totalParticipants || 0);
-      }
-      // Default: sort by date (newest first)
-      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
+  }, [contests, filter]);
 
   return (
     <div className="container mx-auto p-6 space-y-6">
@@ -118,7 +142,7 @@ export default function ContestsList({ session }: ContestsListProps) {
       {!isLoading && !error && filteredContests.length > 0 && (
         <>
           <div className="text-sm text-muted-foreground">
-            Showing {filteredContests.length} of {contests.length} contests
+            Showing {filteredContests.length} contest{filteredContests.length !== 1 ? "s" : ""}
           </div>
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
             {filteredContests.map((contest) => (

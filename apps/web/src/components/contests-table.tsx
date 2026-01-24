@@ -31,7 +31,7 @@ import { Input } from "@/components/ui/input";
 import { MoreHorizontal, Eye, Trash2, Send, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { apiClient } from "@/lib/api-client";
+import { listContests, publishContest, deleteContest } from "@/api/operations/contest-apis";
 
 interface ContestsTableProps {
 	initialContests?: Contest[];
@@ -74,7 +74,7 @@ function ContestRowActions({
 		}
 
 		try {
-			await apiClient(`/api/contest/${contest.id}/publish`, { method: "POST" });
+			await publishContest(contest.id);
 			toast.success("Contest publishing started");
 			onActionComplete?.();
 		} catch (error) {
@@ -88,7 +88,7 @@ function ContestRowActions({
 		}
 
 		try {
-			await apiClient(`/api/contest/${contest.id}`, { method: "DELETE" });
+			await deleteContest(contest.id);
 			toast.success("Contest deleted successfully");
 			onActionComplete?.();
 		} catch (error) {
@@ -132,7 +132,7 @@ export default function ContestsTable({ initialContests = [] }: ContestsTablePro
 		setIsLoading(true);
 		setError(null);
 		try {
-			const response = await apiClient<{ contests: Contest[] }>("/api/contest/list");
+			const response = await listContests();
 			if (response.success && response.data?.contests) {
 				setContests(response.data.contests);
 			} else {

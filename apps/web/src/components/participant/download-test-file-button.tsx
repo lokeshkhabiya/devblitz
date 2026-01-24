@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Download } from "lucide-react";
-import { apiClient } from "@/lib/api-client";
+import { getChapterTestFile } from "@/api/operations/contest-apis";
 import { toast } from "sonner";
 
 interface DownloadTestFileButtonProps {
@@ -23,9 +23,7 @@ export function DownloadTestFileButton({
     setIsDownloading(true);
     try {
       // Get presigned URL from backend
-      const response = await apiClient<{ url: string }>(
-        `/chapters/${chapterUuid}/test-file`
-      );
+      const response = await getChapterTestFile(chapterUuid);
 
       if (response.success && response.data?.url) {
         // Create a temporary anchor element to trigger download

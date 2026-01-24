@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { apiClient } from "@/lib/api-client";
+import { publishContest as publishContestAPI, updateContest as updateContestAPI } from "@/api/operations/contest-apis";
 import { ArrowLeft, Send, Edit2, Eye } from "lucide-react";
 import ChapterCard from "@/components/chapter-card";
 import PublishProgressDialog from "@/components/publish-progress-dialog";
@@ -70,7 +70,7 @@ export default function ContestDetailClient({
   const handlePublish = async () => {
     try {
       setIsPublishing(true);
-      await apiClient(`/api/contest/${contest.id}/publish`, { method: "POST" });
+      await publishContestAPI(contest.id);
       setPublishDialogOpen(true);
       toast.success("Publishing started! Generating test files...");
     } catch (error) {
@@ -117,13 +117,7 @@ export default function ContestDetailClient({
         }));
       }
 
-      const response = await apiClient<Contest>(
-        `/contest/${contest.id}`,
-        {
-          method: "PUT",
-          body: JSON.stringify(payload),
-        }
-      );
+      const response = await updateContestAPI(contest.id, payload);
 
       if (response.data) {
         const updatedContest = response.data as Contest;

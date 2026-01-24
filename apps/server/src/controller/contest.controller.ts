@@ -682,9 +682,7 @@ const getPublishStatus = async (req: Request, res: Response) => {
             include: {
                 chapters: {
                     select: {
-                        id: true,
                         uuid: true,
-                        name: true,
                         order: true,
                         testFileStatus: true,
                         testFileError: true,
@@ -732,8 +730,6 @@ const getPublishStatus = async (req: Request, res: Response) => {
             success: true,
             message: "Publish status fetched successfully",
             data: {
-                contestId: contest.id,
-                publishedAt: contest.publishedAt,
                 publishJob: latestJob
                     ? {
                         id: latestJob.id,
@@ -741,16 +737,12 @@ const getPublishStatus = async (req: Request, res: Response) => {
                         totalChapters: latestJob.totalChapters,
                         completedChapters: latestJob.completedChapters,
                         failedChapters: latestJob.failedChapters,
-                        startedAt: latestJob.startedAt,
-                        finishedAt: latestJob.finishedAt,
                         lastError: latestJob.lastError,
                     }
                     : null,
                 chapterStatuses,
                 chapters: contest.chapters.map((ch) => ({
-                    id: ch.id,
                     uuid: ch.uuid,
-                    name: ch.name,
                     order: ch.order,
                     testFileStatus: ch.testFileStatus,
                     testFileError: ch.testFileError,
@@ -1161,53 +1153,106 @@ const getLeaderboard = async (req: Request, res: Response) => {
 const getContestList = async (req: Request, res: Response) => {
     try {
         const { role, id } = req.user;
+        const { search, status, sortBy } = req.query;
+
+        // Build where clause
+        const buildWhereClause = (baseWhere: any) => {
+            const where: any = { ...baseWhere };
+
+            // Search by name (case-insensitive)
+            if (search && typeof search === 'string' && search.trim()) {
+                where.name = {
+                    contains: search.trim(),
+                    mode: 'insensitive' as const
+                };
+            }
+
+            // Filter by status
+            if (status && typeof status === 'string') {
+                const statusArray = status.split(',').map(s => s.trim().toUpperCase());
+                const validStatuses = ['DRAFT', 'UPCOMING', 'ACTIVE', 'COMPLETED'];
+                const filteredStatuses = statusArray.filter(s => validStatuses.includes(s));
+                if (filteredStatuses.length > 0) {
+                    where.status = { in: filteredStatuses };
+                }
+            }
+
+            return where;
+        };
+
+        // Build orderBy clause
+        const buildOrderBy = (sortByParam: string | undefined) => {
+            if (!sortByParam || typeof sortByParam !== 'string') {
+                return { createdAt: 'desc' as const }; // Default: latest
+            }
+
+            const sort = sortByParam.toLowerCase();
+            switch (sort) {
+                case 'name':
+                case 'a-z':
+                    return { name: 'asc' as const };
+                case 'popularity':
+                    // For popularity, we'll need to sort after fetching
+                    return { createdAt: 'desc' as const };
+                case 'latest':
+                case 'date':
+                default:
+                    return { createdAt: 'desc' as const };
+            }
+        };
 
         if (role === "ORGANIZER") {
+            const where = buildWhereClause({ organizerId: id });
+            const orderBy = buildOrderBy(sortBy as string);
+
             const contests = await prisma.contest.findMany({
-                where: {
-                    organizerId: id,
-                },
+                where,
                 select: {
                     id: true,
                     name: true,
                     status: true,
-                    startDate: true,
-                    endDate: true,
-                    isTimed: true,
-                    publishedAt: true,
                     createdAt: true,
-                    updatedAt: true,
                     _count: {
                         select: {
                             chapters: true,
+                            userContests: true,
                         }
                     }
-                }
+                },
+                orderBy
             });
+
+            // Sort by popularity if needed (after fetching)
+            let sortedContests = contests;
+            if (sortBy === 'popularity') {
+                sortedContests = [...contests].sort((a, b) => 
+                    (b._count.userContests || 0) - (a._count.userContests || 0)
+                );
+            }
+
+            // Remove createdAt from response (not needed for polling)
+            const responseContests = sortedContests.map(({ createdAt, _count, ...rest }) => ({
+                ...rest,
+                totalChapters: _count.chapters,
+            }));
 
             return res.status(200).json({
                 success: true,
                 message: "Contest list fetched successfully",
-                data: { contests }
+                data: { contests: responseContests }
             })
         } else {
+            const baseWhere = { status: { in: ["UPCOMING", "ACTIVE"] } };
+            const where = buildWhereClause(baseWhere);
+            const orderBy = buildOrderBy(sortBy as string);
+
             const contests = await prisma.contest.findMany({
-                where: {
-                    status: { in: ["UPCOMING", "ACTIVE"] },
-                    // startDate: { gte: new Date() },
-                },
+                where,
                 select: {
                     id: true,
                     name: true,
-                    description: true,
                     status: true,
-                    startDate: true,
-                    endDate: true,
-                    isTimed: true,
-                    rulesJson: true,
-                    publishedAt: true,
                     createdAt: true,
-                    updatedAt: true,
                     _count: {
                         select: {
                             chapters: true,
@@ -1219,36 +1264,34 @@ const getContestList = async (req: Request, res: Response) => {
                             userId: id
                         },
                         select: {
-                            id: true,
                             totalPoints: true,
                             currentChapter: true,
                         }
                     }
-                }
-            })
+                },
+                orderBy
+            });
 
             // Transform data to include isJoined and userProgress
-            const transformedContests = contests.map(contest => ({
+            let transformedContests = contests.map(contest => ({
                 id: contest.id,
                 name: contest.name,
-                description: contest.description,
                 status: contest.status,
-                startDate: contest.startDate,
-                endDate: contest.endDate,
-                isTimed: contest.isTimed,
-                rulesJson: contest.rulesJson,
-                publishedAt: contest.publishedAt,
-                createdAt: contest.createdAt,
-                updatedAt: contest.updatedAt,
                 totalChapters: contest._count.chapters,
                 totalParticipants: contest._count.userContests,
                 isJoined: contest.userContests.length > 0,
                 userProgress: contest.userContests.length > 0 ? {
                     totalPoints: contest.userContests[0]?.totalPoints,
                     currentChapter: contest.userContests[0]?.currentChapter ?? 0,
-                    rank: 0,
                 } : undefined
-            }))
+            }));
+
+            // Sort by popularity if needed (after transforming)
+            if (sortBy === 'popularity') {
+                transformedContests = [...transformedContests].sort((a, b) => 
+                    (b.totalParticipants || 0) - (a.totalParticipants || 0)
+                );
+            }
 
             return res.status(200).json({
                 success: true,
@@ -1258,6 +1301,7 @@ const getContestList = async (req: Request, res: Response) => {
         }
 
     } catch (error) {
+        console.error("Error while getting contest list:", error);
         return res.status(500).json({
             success: false,
             message: "Internal server error"

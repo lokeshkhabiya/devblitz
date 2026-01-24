@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { uploadFormData } from "@/lib/api-client";
+import { createContest } from "@/api/operations/contest-apis";
 import { useState } from "react";
 
 interface CreateContestDialogProps {
@@ -75,7 +75,7 @@ export default function CreateContestDialog({
           formData.append("prdUrl", value.prdUrl);
         }
 
-        await uploadFormData("/api/contest/create", formData);
+        await createContest(formData);
 
         toast.success("Contest created successfully! Generating chapters...");
         onOpenChange(false);

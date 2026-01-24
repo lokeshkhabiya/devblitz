@@ -1,7 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import useSWR from "swr";
+import { useState, useEffect } from "react";
 import type { Session } from "@/lib/auth-client";
 import { apiClient } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
@@ -22,25 +21,43 @@ interface SubmissionsHistoryProps {
   session: Session;
 }
 
-const fetcher = async <T,>(url: string): Promise<T> => {
-  const response = await apiClient<T>(url);
-  if (!response.data) {
-    throw new Error(response.message || response.error || "Failed to fetch data");
-  }
-  return response.data;
-};
-
 export default function SubmissionsHistory({ session }: SubmissionsHistoryProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [filterBy, setFilterBy] = useState<"all" | "contest" | "chapter">("all");
+  const [submissions, setSubmissions] = useState<RecentSubmission[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<Error | null>(null);
 
-  // Fetch submissions
-  const { data, error, isLoading } = useSWR<{ submissions: RecentSubmission[] }>(
-    "/api/participant/submissions",
-    fetcher<{ submissions: RecentSubmission[] }>
-  );
+  useEffect(() => {
+    let isMounted = true;
 
-  const submissions = data?.submissions || [];
+    const fetchSubmissions = async () => {
+      try {
+        const response = await apiClient<{ submissions: RecentSubmission[] }>(
+          "/api/participant/submissions"
+        );
+        if (!response.data) {
+          throw new Error(response.message || response.error || "Failed to fetch data");
+        }
+        if (isMounted) {
+          setSubmissions(response.data.submissions);
+          setIsLoading(false);
+          setError(null);
+        }
+      } catch (err) {
+        if (isMounted) {
+          setError(err instanceof Error ? err : new Error("Failed to fetch submissions"));
+          setIsLoading(false);
+        }
+      }
+    };
+
+    fetchSubmissions();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Apply filters
   const filteredSubmissions = submissions.filter((submission) => {

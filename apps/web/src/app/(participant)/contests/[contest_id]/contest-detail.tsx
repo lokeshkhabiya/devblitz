@@ -1,7 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import useSWR from "swr";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import type { Session } from "@/lib/auth-client";
 import { apiClient } from "@/lib/api-client";
@@ -28,34 +27,87 @@ interface ContestDetailProps {
   session: Session;
 }
 
-const fetcher = async <T,>(url: string): Promise<T> => {
-  const response = await apiClient<T>(url);
-  if (!response.data) {
-    throw new Error(response.message || response.error || "Failed to fetch data");
-  }
-  return response.data;
-};
-
 export default function ContestDetail({ contestId, session }: ContestDetailProps) {
   const router = useRouter();
   const [isJoining, setIsJoining] = useState(false);
+  const [contest, setContest] = useState<Contest | null>(null);
+  const [status, setStatus] = useState<ParticipantStatus | null>(null);
+  const [error, setError] = useState<Error | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
-  // Fetch contest details
-  const { data: contestData, error, mutate } = useSWR<Contest>(
-    `/api/contest/${contestId}`,
-    fetcher<Contest>
-  );
+  const fetchContest = async () => {
+    try {
+      const response = await apiClient<Contest>(`/api/contest/${contestId}`);
+      if (!response.data) {
+        throw new Error(response.message || response.error || "Failed to fetch data");
+      }
+      setContest(response.data);
+      setError(null);
+      setIsLoading(false);
+    } catch (err) {
+      setError(err instanceof Error ? err : new Error("Failed to fetch contest"));
+      setIsLoading(false);
+    }
+  };
 
-  // Fetch participant status if joined
-  const { data: statusData } = useSWR<ParticipantStatus>(
-    contestData?.isJoined ? `/api/contest/${contestId}/participant-status` : null,
-    fetcher<ParticipantStatus>,
-    { refreshInterval: 30000 }
-  );
+  const fetchStatus = async () => {
+    if (!contest?.isJoined) return;
+    try {
+      const response = await apiClient<ParticipantStatus>(
+        `/api/contest/${contestId}/participant-status`
+      );
+      if (response.data) {
+        setStatus(response.data);
+      }
+    } catch (err) {
+      // Silently fail for status fetch
+    }
+  };
 
-  const contest = contestData;
-  const status = statusData;
-  const isLoading = !contest && !error;
+  useEffect(() => {
+    let isMounted = true;
+    let intervalId: NodeJS.Timeout;
+
+    const loadData = async () => {
+      await fetchContest();
+    };
+
+    loadData();
+
+    return () => {
+      isMounted = false;
+      clearInterval(intervalId);
+    };
+  }, [contestId]);
+
+  useEffect(() => {
+    let isMounted = true;
+    let intervalId: NodeJS.Timeout;
+
+    if (contest?.isJoined) {
+      const loadStatus = async () => {
+        if (!contest?.isJoined) return;
+        try {
+          const response = await apiClient<ParticipantStatus>(
+            `/api/contest/${contestId}/participant-status`
+          );
+          if (response.data && isMounted) {
+            setStatus(response.data);
+          }
+        } catch (err) {
+          // Silently fail for status fetch
+        }
+      };
+      loadStatus();
+      intervalId = setInterval(loadStatus, 30000);
+    }
+
+    return () => {
+      isMounted = false;
+      if (intervalId) clearInterval(intervalId);
+    };
+  }, [contest?.isJoined, contestId]);
+
   const isJoined = contest?.isJoined;
 
   const handleJoinContest = async () => {
@@ -76,7 +128,7 @@ export default function ContestDetail({ contestId, session }: ContestDetailProps
       if (response.success) {
         toast.success("Successfully joined the contest!");
         // Refresh contest data
-        mutate();
+        await fetchContest();
         // Redirect to first chapter
         if (status?.chapters?.[0]?.uuid) {
           router.push(`/contests/${contestId}/chapter/${status.chapters[0].uuid}` as any);

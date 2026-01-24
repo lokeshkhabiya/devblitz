@@ -1,7 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import useSWR from "swr";
+import { useState, useEffect } from "react";
 import type { Session } from "@/lib/auth-client";
 import { apiClient } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
@@ -20,44 +19,77 @@ interface ChapterWorkspaceProps {
   session: Session;
 }
 
-const fetcher = async (url: string) => {
-  const response = await apiClient(url);
-  return response.data;
-};
-
 export default function ChapterWorkspace({
   contestId,
   chapterUuid,
   session,
 }: ChapterWorkspaceProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [status, setStatus] = useState<ParticipantStatus | null>(null);
+  const [chapter, setChapter] = useState<ChapterDetail | null>(null);
+  const [error, setError] = useState<Error | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
-  // Fetch participant status for all chapters
-  const { data: statusData } = useSWR<ParticipantStatus>(
-    contestId ? [`/api/contest/${contestId}/participant-status`] : null,
-    async ([url]) => {
-      const response = await apiClient(url);
-      // Ensure the data returned matches ParticipantStatus type
-      return response.data as ParticipantStatus;
-    },
-    { refreshInterval: 30000 }
-  );
+  useEffect(() => {
+    let isMounted = true;
+    let intervalId: NodeJS.Timeout;
 
+    if (contestId) {
+      const loadStatus = async () => {
+        try {
+          const response = await apiClient<ParticipantStatus>(
+            `/api/contest/${contestId}/participant-status`
+          );
+          if (response.data && isMounted) {
+            setStatus(response.data);
+          }
+        } catch (err) {
+          // Silently fail for status fetch
+        }
+      };
+      loadStatus();
+      intervalId = setInterval(loadStatus, 30000);
+    }
 
-  // Fetch specific chapter details
-  const { data: chapterData, error, mutate } = useSWR<ChapterDetail>(
-    chapterUuid ? [`/api/contest/${contestId}/chapters/${chapterUuid}`] : null,
-    async ([url]) => {
-      const response = await apiClient(url);
-      return response.data as ChapterDetail;
-    },
-    { refreshInterval: 30000 }
-  );
+    return () => {
+      isMounted = false;
+      if (intervalId) clearInterval(intervalId);
+    };
+  }, [contestId]);
 
+  useEffect(() => {
+    let isMounted = true;
+    let intervalId: NodeJS.Timeout;
 
-  const isLoading = !chapterData && !error;
-  const chapter = chapterData;
-  const status = statusData;
+    if (chapterUuid) {
+      const loadChapter = async () => {
+        try {
+          const response = await apiClient<ChapterDetail>(
+            `/api/contest/${contestId}/chapters/${chapterUuid}`
+          );
+          if (response.data && isMounted) {
+            setChapter(response.data);
+            setError(null);
+            setIsLoading(false);
+          } else if (isMounted) {
+            throw new Error(response.message || "Failed to fetch chapter");
+          }
+        } catch (err) {
+          if (isMounted) {
+            setError(err instanceof Error ? err : new Error("Failed to fetch chapter"));
+            setIsLoading(false);
+          }
+        }
+      };
+      loadChapter();
+      intervalId = setInterval(loadChapter, 30000);
+    }
+
+    return () => {
+      isMounted = false;
+      if (intervalId) clearInterval(intervalId);
+    };
+  }, [chapterUuid, contestId]);
 
   if (isLoading) {
     return (
@@ -170,7 +202,18 @@ export default function ChapterWorkspace({
           <ChapterHeader
             chapter={chapter}
             contestId={contestId}
-            onTestFileDownloaded={mutate}
+            onTestFileDownloaded={async () => {
+              try {
+                const response = await apiClient<ChapterDetail>(
+                  `/api/contest/${contestId}/chapters/${chapterUuid}`
+                );
+                if (response.data) {
+                  setChapter(response.data);
+                }
+              } catch (err) {
+                // Silently fail
+              }
+            }}
           />
 
           {/* Chapter Instructions */}
@@ -184,7 +227,18 @@ export default function ChapterWorkspace({
           <TestCasesList
             chapter={chapter}
             contestId={contestId}
-            onTestUnlocked={mutate}
+            onTestUnlocked={async () => {
+              try {
+                const response = await apiClient<ChapterDetail>(
+                  `/api/contest/${contestId}/chapters/${chapterUuid}`
+                );
+                if (response.data) {
+                  setChapter(response.data);
+                }
+              } catch (err) {
+                // Silently fail
+              }
+            }}
           />
         </div>
       </div>

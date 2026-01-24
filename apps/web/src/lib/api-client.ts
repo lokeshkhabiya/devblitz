@@ -1,124 +1,99 @@
-import { env } from "@devblitz-v1/env/web";
-import axios, { type AxiosError, type AxiosResponse, type Method } from "axios";
-
-const API_BASE_URL = env.NEXT_PUBLIC_SERVER_URL;
+import { apiConnector } from "./api-connector";
 
 interface ApiResponse<T> {
-  success: boolean;
-  data?: T;
-  message?: string;
-  error?: string;
+	success: boolean;
+	data?: T;
+	message?: string;
+	error?: string;
 }
 
 type ApiClientOptions = {
-  method?: string;
-  headers?: HeadersInit;
-  body?: BodyInit | null;
-  signal?: AbortSignal;
+	method?: string;
+	headers?: Record<string, string>;
+	body?: any;
+	params?: Record<string, any>;
 };
 
-function normalizeHeaders(headers?: HeadersInit): Record<string, string> {
-  if (!headers) return {};
-  if (headers instanceof Headers) return Object.fromEntries(headers.entries());
-  if (Array.isArray(headers)) return Object.fromEntries(headers);
-  return headers as Record<string, string>;
-}
-
-export function extractAuthHeaders(
-  requestHeaders?: HeadersInit
-): Record<string, string> {
-  const raw = normalizeHeaders(requestHeaders);
-  const lower = Object.fromEntries(
-    Object.entries(raw).map(([k, v]) => [k.toLowerCase(), v])
-  ) as Record<string, string>;
-
-  const out: Record<string, string> = {};
-  if (lower.cookie) out.cookie = lower.cookie;
-  if (lower.authorization) out.authorization = lower.authorization;
-  return out;
-}
-
-const http = axios.create({
-  baseURL: API_BASE_URL,
-  withCredentials: true,
-  headers: { "Content-Type": "application/json" },
-});
-
 export async function apiClient<T>(
-  endpoint: string,
-  options?: ApiClientOptions
+	endpoint: string,
+	options?: ApiClientOptions
 ): Promise<ApiResponse<T>> {
-  try {
-    const method = (options?.method?.toUpperCase() ?? "GET") as Method;
-    const headers = normalizeHeaders(options?.headers);
+	const method = options?.method?.toUpperCase() ?? "GET";
+	const headers = options?.headers ?? null;
+	const params = options?.params ?? null;
 
-    let data: unknown = undefined;
-    const body = options?.body as unknown;
-    if (body != null) {
-      if (typeof body === "string") {
-        // Many callers pass `JSON.stringify(payload)` like fetch; axios prefers objects.
-        try {
-          data = JSON.parse(body);
-        } catch {
-          data = body;
-        }
-      } else {
-        data = body;
-      }
-    }
+	let data = null;
+	if (options?.body) {
+		data =
+			typeof options.body === "string"
+				? JSON.parse(options.body)
+				: options.body;
+	}
 
-    const response = await http.request<ApiResponse<T>, AxiosResponse<ApiResponse<T>>>({
-      url: endpoint,
-      method,
-      headers,
-      data,
-      signal: options?.signal ?? undefined,
-    });
+	const response = await apiConnector(
+		method,
+		endpoint,
+		data,
+		headers,
+		params,
+		null
+	);
 
-    return response.data;
-  } catch (error) {
-    if (axios.isAxiosError(error)) {
-      const axiosError = error as AxiosError<ApiResponse<unknown>>;
-      const payload = axiosError.response?.data;
-      throw new Error(
-        payload?.message ||
-          payload?.error ||
-          axiosError.message ||
-          "API request failed"
-      );
-    }
-    if (error instanceof Error) {
-      throw error;
-    }
-    throw new Error("An unexpected error occurred");
-  }
+	if (!response) {
+		throw new Error("API request failed");
+	}
+
+	if (
+		response.data &&
+		typeof response.data === "object" &&
+		"success" in response.data
+	) {
+		const apiResponse = response.data as ApiResponse<T>;
+
+		if (!apiResponse.success) {
+			throw new Error(
+				apiResponse.message || apiResponse.error || "API request failed"
+			);
+		}
+
+		return apiResponse;
+	}
+
+	throw new Error("Unexpected response format");
 }
 
 export async function uploadFormData<T>(
-  endpoint: string,
-  formData: FormData
+	endpoint: string,
+	formData: FormData
 ): Promise<ApiResponse<T>> {
-  try {
-    const response = await http.post<ApiResponse<T>>(endpoint, formData, {
-      // Don't set Content-Type header; the browser/axios will include the boundary.
-      headers: {},
-    });
+	const response = await apiConnector(
+		"POST",
+		endpoint,
+		formData,
+		{},
+		null,
+		null
+	);
 
-    return response.data;
-  } catch (error) {
-    if (axios.isAxiosError(error)) {
-      const axiosError = error as AxiosError<ApiResponse<unknown>>;
-      const payload = axiosError.response?.data;
-      throw new Error(
-        payload?.message ||
-          payload?.error ||
-          axiosError.message ||
-          "Upload failed"
-      );
-    }
-    if (error instanceof Error) {
-      throw error;
-    }
-    throw new Error("An unexpected error occurred");
-  }
+	if (!response) {
+		throw new Error("Upload failed");
+	}
+
+	if (
+		response.data &&
+		typeof response.data === "object" &&
+		"success" in response.data
+	) {
+		const apiResponse = response.data as ApiResponse<T>;
+
+		if (!apiResponse.success) {
+			throw new Error(
+				apiResponse.message || apiResponse.error || "Upload failed"
+			);
+		}
+
+		return apiResponse;
+	}
+
+	throw new Error("Unexpected response format");
 }

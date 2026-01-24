@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { apiClient } from "@/lib/api-client";
+import { updateContest } from "@/api/operations/contest-apis";
 import type { Contest } from "@/types/contest";
 
 interface EditContestDialogProps {
@@ -81,10 +81,7 @@ export default function EditContestDialog({
           payload.endDate = new Date(value.endDate).toISOString();
         }
 
-        await apiClient(`/api/contest/${contest.id}`, {
-          method: "PUT",
-          body: JSON.stringify(payload),
-        });
+        await updateContest(contest.id, payload);
 
         toast.success("Contest updated successfully");
         onOpenChange(false);

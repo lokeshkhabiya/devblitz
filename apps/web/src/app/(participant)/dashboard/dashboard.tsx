@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import useSWR from "swr";
 import type { Session } from "@/lib/auth-client";
 import { apiClient } from "@/lib/api-client";
 import DashboardOverviewStats from "@/components/dashboard-overview-stats";
@@ -17,39 +16,49 @@ interface ParticipantDashboardProps {
   session: Session;
 }
 
-const fetcher = async <T,>(url: string): Promise<T> => {
-  const response = await apiClient<T>(url);
-  if (!response.data) {
-    throw new Error(response.message || response.error || "Failed to fetch data");
-  }
-  return response.data;
-};
-
 export default function ParticipantDashboard({ session }: ParticipantDashboardProps) {
-  // Fetch dashboard data
-  const { data: contestsData, error: contestsError } = useSWR<{ contests: Contest[] }>(
-    "/api/contest/list",
-    fetcher<{ contests: Contest[] }>,
-    { refreshInterval: 30000 }
-  );
+  const [contestsData, setContestsData] = useState<{ contests: Contest[] } | null>(null);
+  const [contestsError, setContestsError] = useState<Error | null>(null);
+  const [statsData, setStatsData] = useState<DashboardStats | null>(null);
+  const [submissionsData, setSubmissionsData] = useState<{ submissions: RecentSubmission[] } | null>(null);
+  const [leaderboardData, setLeaderboardData] = useState<{ entries: LeaderboardEntry[] } | null>(null);
 
-  const { data: statsData } = useSWR<DashboardStats>(
-    "/api/participant/stats",
-    fetcher<DashboardStats>,
-    { refreshInterval: 30000 }
-  );
+  useEffect(() => {
+    let isMounted = true;
+    let intervalId: NodeJS.Timeout;
 
-  const { data: submissionsData } = useSWR<{ submissions: RecentSubmission[] }>(
-    "/api/participant/recent-submissions",
-    fetcher<{ submissions: RecentSubmission[] }>,
-    { refreshInterval: 30000 }
-  );
+    const fetchAllData = async () => {
+      try {
+        const [contestsRes, statsRes, submissionsRes, leaderboardRes] = await Promise.all([
+          apiClient<{ contests: Contest[] }>("/api/contest/list"),
+          apiClient<DashboardStats>("/api/participant/stats"),
+          apiClient<{ submissions: RecentSubmission[] }>("/api/participant/recent-submissions"),
+          apiClient<{ entries: LeaderboardEntry[] }>("/api/participant/leaderboard-preview"),
+        ]);
 
-  const { data: leaderboardData } = useSWR<{ entries: LeaderboardEntry[] }>(
-    "/api/participant/leaderboard-preview",
-    fetcher<{ entries: LeaderboardEntry[] }>,
-    { refreshInterval: 30000 }
-  );
+        if (isMounted) {
+          if (contestsRes.data) setContestsData(contestsRes.data);
+          else setContestsError(new Error(contestsRes.message || "Failed to fetch contests"));
+
+          if (statsRes.data) setStatsData(statsRes.data);
+          if (submissionsRes.data) setSubmissionsData(submissionsRes.data);
+          if (leaderboardRes.data) setLeaderboardData(leaderboardRes.data);
+        }
+      } catch (err) {
+        if (isMounted) {
+          setContestsError(err instanceof Error ? err : new Error("Failed to fetch data"));
+        }
+      }
+    };
+
+    fetchAllData();
+    intervalId = setInterval(fetchAllData, 30000);
+
+    return () => {
+      isMounted = false;
+      clearInterval(intervalId);
+    };
+  }, []);
 
   // Separate contests into active (joined) and available (not joined)
   const activeContests = contestsData?.contests?.filter((c) => c.isJoined) || [];
@@ -98,7 +107,7 @@ export default function ParticipantDashboard({ session }: ParticipantDashboardPr
       ]
     : undefined;
 
-  const isLoading = !contestsData && !contestsError;
+  const isLoading = !contestsData && !contestsError && !statsData && !submissionsData && !leaderboardData;
 
   return (
     <div className="container mx-auto p-6 space-y-8">

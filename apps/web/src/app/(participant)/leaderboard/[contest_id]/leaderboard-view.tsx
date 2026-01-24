@@ -1,7 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import useSWR from "swr";
+import { useState, useEffect } from "react";
 import type { Session } from "@/lib/auth-client";
 import { apiClient } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
@@ -16,14 +15,6 @@ interface LeaderboardViewProps {
   session: Session;
 }
 
-const fetcher = async <T,>(url: string): Promise<T> => {
-  const response = await apiClient<T>(url);
-  if (!response.data) {
-    throw new Error(response.message || response.error || "Failed to fetch data");
-  }
-  return response.data;
-};
-
 export default function LeaderboardView({
   contestId,
   session,
@@ -31,29 +22,73 @@ export default function LeaderboardView({
   const [page, setPage] = useState(1);
   const [aroundMeMode, setAroundMeMode] = useState(false);
   const pageSize = 50;
+  const [data, setData] = useState<LeaderboardResponse | null>(null);
+  const [error, setError] = useState<Error | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
-  // Fetch leaderboard data
-  const {
-    data,
-    error,
-    mutate,
-    isValidating: isLoading,
-  } = useSWR<LeaderboardResponse>(
-    aroundMeMode
-      ? [`/api/contest/${contestId}/leaderboard?around_me=true`]
-      : [`/api/contest/${contestId}/leaderboard`, page, pageSize],
-    ([url, pageArg, limitArg]) =>
-      fetcher<LeaderboardResponse>(
-        url +
-          (pageArg && limitArg
-            ? `?page=${pageArg}&limit=${limitArg}`
-            : "")
-      ),
-    { refreshInterval: 30000 } // Auto-refresh every 30 seconds
-  );
+  useEffect(() => {
+    let isMounted = true;
+    let intervalId: NodeJS.Timeout;
 
-  const handleRefresh = () => {
-    mutate();
+    const fetchLeaderboard = async () => {
+      setIsLoading(true);
+      try {
+        let url = `/api/contest/${contestId}/leaderboard`;
+        if (aroundMeMode) {
+          url += "?around_me=true";
+        } else {
+          url += `?page=${page}&limit=${pageSize}`;
+        }
+
+        const response = await apiClient<LeaderboardResponse>(url);
+        if (!response.data) {
+          throw new Error(response.message || response.error || "Failed to fetch data");
+        }
+        if (isMounted) {
+          setData(response.data);
+          setError(null);
+        }
+      } catch (err) {
+        if (isMounted) {
+          setError(err instanceof Error ? err : new Error("Failed to fetch leaderboard"));
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    fetchLeaderboard();
+    intervalId = setInterval(fetchLeaderboard, 30000);
+
+    return () => {
+      isMounted = false;
+      clearInterval(intervalId);
+    };
+  }, [contestId, page, aroundMeMode, pageSize]);
+
+  const handleRefresh = async () => {
+    setIsLoading(true);
+    try {
+      let url = `/api/contest/${contestId}/leaderboard`;
+      if (aroundMeMode) {
+        url += "?around_me=true";
+      } else {
+        url += `?page=${page}&limit=${pageSize}`;
+      }
+
+      const response = await apiClient<LeaderboardResponse>(url);
+      if (!response.data) {
+        throw new Error(response.message || response.error || "Failed to fetch data");
+      }
+      setData(response.data);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err : new Error("Failed to fetch leaderboard"));
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   if (isLoading) {

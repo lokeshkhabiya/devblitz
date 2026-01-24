@@ -7,7 +7,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { apiClient } from "@/lib/api-client";
+import { getPublishStatus } from "@/api/operations/contest-apis";
 import type { PublishStatusResponse } from "@/types/contest";
 import { CheckCircle, XCircle, Loader2 } from "lucide-react";
 
@@ -30,9 +30,7 @@ export default function PublishProgressDialog({
 
     const pollStatus = async () => {
       try {
-        const response = await apiClient<PublishStatusResponse>(
-          `/api/contest/${contestId}/publish-status`
-        );
+        const response = await getPublishStatus(contestId);
 
         if (response.data) {
           setStatusData(response.data);
