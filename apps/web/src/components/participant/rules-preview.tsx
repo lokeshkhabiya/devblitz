@@ -7,29 +7,104 @@ interface RulesPreviewProps {
   rules: unknown;
 }
 
-export function RulesPreview({ rules }: RulesPreviewProps) {
-  // Parse rules JSON
-  let rulesArray: string[] = [];
+interface StructuredRules {
+  coreRules?: string[];
+  techStack?: string[];
+  userRoles?: { role?: string; description?: string }[];
+  contestOverview?: {
+    name?: string;
+    objective?: string;
+    description?: string;
+  };
+}
 
-  if (rules) {
+function isStructuredRules(rules: unknown): rules is StructuredRules {
+  if (!rules || typeof rules !== "object") return false;
+  const o = rules as Record<string, unknown>;
+  return (
+    Array.isArray(o.coreRules) ||
+    Array.isArray(o.techStack) ||
+    Array.isArray(o.userRoles) ||
+    o.contestOverview != null
+  );
+}
+
+function getPreviewRules(rules: unknown): string[] {
+  if (!rules) return [];
+
+  // If rules is a JSON string, try parsing it first
+  let value: unknown = rules;
+  if (typeof rules === "string") {
     try {
-      if (typeof rules === "string") {
-        const parsed = JSON.parse(rules);
-        rulesArray = Array.isArray(parsed) ? parsed : [parsed];
-      } else if (Array.isArray(rules)) {
-        rulesArray = rules;
-      } else if (typeof rules === "object") {
-        // If rules is an object, convert it to an array of strings
-        rulesArray = Object.entries(rules).map(([key, value]) => `${key}: ${value}`);
-      }
+      value = JSON.parse(rules);
     } catch {
-      rulesArray = ["Rules information unavailable"];
+      return [rules];
     }
   }
 
-  if (rulesArray.length === 0) {
-    rulesArray = ["No specific rules defined for this contest"];
+  // Handle structured contest rules shape
+  if (isStructuredRules(value)) {
+    const structured = value as StructuredRules;
+    const items: string[] = [];
+
+    if (structured.contestOverview?.objective) {
+      items.push(structured.contestOverview.objective);
+    }
+
+    if (structured.techStack && structured.techStack.length > 0) {
+      items.push(`Tech stack: ${structured.techStack.join(", ")}`);
+    }
+
+    if (structured.coreRules && structured.coreRules.length > 0) {
+      const maxCoreRules = 5;
+      items.push(...structured.coreRules.slice(0, maxCoreRules));
+      if (structured.coreRules.length > maxCoreRules) {
+        items.push(
+          `...and ${structured.coreRules.length - maxCoreRules} more core rules. Open full rules to read everything.`
+        );
+      }
+    }
+
+    if (structured.userRoles && structured.userRoles.length > 0) {
+      structured.userRoles.forEach((role) => {
+        if (role.role || role.description) {
+          items.push(
+            `${role.role ?? "Role"}: ${
+              role.description ?? "Refer to full rules for details."
+            }`
+          );
+        }
+      });
+    }
+
+    return items;
   }
+
+  // Generic fallbacks
+  if (Array.isArray(value)) {
+    return value.map((item) =>
+      typeof item === "string" ? item : JSON.stringify(item)
+    );
+  }
+
+  if (typeof value === "object" && value !== null) {
+    return Object.entries(value).map(([key, val]) => {
+      const printable =
+        typeof val === "string" ? val : JSON.stringify(val, null, 0);
+      return `${key}: ${printable}`;
+    });
+  }
+
+  return [String(value)];
+}
+
+export function RulesPreview({ rules }: RulesPreviewProps) {
+  const rulesArray = getPreviewRules(rules);
+
+  const finalRulesArray =
+    rulesArray.length === 0
+      ? ["No specific rules defined for this contest"]
+      : rulesArray;
 
   return (
     <Card className="rounded-2xl">
@@ -56,7 +131,7 @@ export function RulesPreview({ rules }: RulesPreviewProps) {
 
           {/* Rules List */}
           <div className="space-y-3">
-            {rulesArray.map((rule, index) => (
+            {finalRulesArray.map((rule, index) => (
               <div key={index} className="flex gap-3">
                 <div className="flex-shrink-0 w-6 h-6 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-semibold">
                   {index + 1}

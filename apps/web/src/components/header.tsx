@@ -49,8 +49,9 @@ export default function Header({ variant = "public" }: HeaderProps) {
               src="/logo.svg"
               alt="DevBlitz"
               width={100}
-              height={100}
-              className="w-25 h-12 object-contain"
+              height={48}
+              priority
+              className="w-auto h-12 object-contain"
             />
           </Link>
           {portalLabel && (

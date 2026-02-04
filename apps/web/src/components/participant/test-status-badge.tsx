@@ -14,7 +14,7 @@ export function TestStatusBadge({ status }: TestStatusBadgeProps) {
       return (
         <Badge
           variant="outline"
-          className="bg-green-500/10 text-green-500 border-green-500/20"
+          className="bg-green-500/10 text-green-500 border-border"
         >
           <CheckCircle className="mr-1 size-3" />
           Passed
@@ -25,7 +25,7 @@ export function TestStatusBadge({ status }: TestStatusBadgeProps) {
       return (
         <Badge
           variant="outline"
-          className="bg-red-500/10 text-red-500 border-red-500/20"
+          className="bg-red-500/10 text-red-500 border-border"
         >
           <Lock className="mr-1 size-3" />
           Failed (Locked)
@@ -36,7 +36,7 @@ export function TestStatusBadge({ status }: TestStatusBadgeProps) {
       return (
         <Badge
           variant="outline"
-          className="bg-red-500/10 text-red-500 border-red-500/20"
+          className="bg-red-500/10 text-red-500 border-border"
         >
           <XCircle className="mr-1 size-3" />
           Failed
@@ -48,7 +48,7 @@ export function TestStatusBadge({ status }: TestStatusBadgeProps) {
       return (
         <Badge
           variant="outline"
-          className="bg-gray-500/10 text-gray-500 border-gray-500/20"
+          className="bg-gray-500/10 text-gray-500 border-border"
         >
           <Circle className="mr-1 size-3" />
           Not Attempted

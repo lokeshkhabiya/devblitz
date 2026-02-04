@@ -2,21 +2,28 @@
 
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { BookOpen, Target, Award } from "lucide-react";
-import { DownloadTestFileButton } from "./download-test-file-button";
+import { Button } from "@/components/ui/button";
+import { BookOpen, Target, Award, Scale } from "lucide-react";
+import {
+  Drawer,
+  DrawerTrigger,
+  DrawerContent,
+} from "@/components/ui/drawer";
+import { RulesDrawerContent } from "./rules-drawer-content";
 import type { ChapterDetail } from "@/types/participant";
 import { getChapterCompletionPercentage } from "@/lib/participant-utils";
+import { ChapterDescriptionView } from "@/components/chapter-description-view";
 
 interface ChapterHeaderProps {
   chapter: ChapterDetail;
   contestId: string;
-  onTestFileDownloaded?: () => void;
+  rulesJson?: unknown;
 }
 
 export function ChapterHeader({
   chapter,
   contestId,
-  onTestFileDownloaded,
+  rulesJson,
 }: ChapterHeaderProps) {
   const progress = chapter.userProgress
     ? getChapterCompletionPercentage(
@@ -28,23 +35,23 @@ export function ChapterHeader({
   const getTestFileStatusColor = (status: string) => {
     switch (status) {
       case "READY":
-        return "bg-green-500/10 text-green-500 border-green-500/20";
+        return "bg-green-500/10 text-green-500 border-border";
       case "GENERATING":
-        return "bg-amber-500/10 text-amber-500 border-amber-500/20";
+        return "bg-amber-500/10 text-amber-500 border-border";
       case "FAILED":
-        return "bg-red-500/10 text-red-500 border-red-500/20";
+        return "bg-red-500/10 text-red-500 border-border";
       default:
-        return "bg-gray-500/10 text-gray-500 border-gray-500/20";
+        return "bg-gray-500/10 text-gray-500 border-border";
     }
   };
 
   return (
-    <Card className="rounded-2xl">
+    <Card className="rounded-2xl border-border">
       <CardHeader>
         <div className="flex items-start justify-between mb-2">
           <div className="flex-1">
             <div className="flex items-center gap-2 mb-2">
-              <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20">
+              <Badge variant="outline" className="bg-primary/10 text-primary border-border">
                 Chapter {chapter.order}
               </Badge>
               <Badge
@@ -56,18 +63,26 @@ export function ChapterHeader({
             </div>
             <CardTitle className="text-2xl mb-2">{chapter.name}</CardTitle>
             {chapter.description && (
-              <p className="text-muted-foreground">{chapter.description}</p>
+              <ChapterDescriptionView description={chapter.description} />
             )}
           </div>
 
-          {/* Download Button */}
-          {chapter.testFileStatus === "READY" && (
-            <DownloadTestFileButton
-              chapterUuid={chapter.uuid}
-              chapterName={chapter.name}
-              onDownloaded={onTestFileDownloaded}
-            />
-          )}
+          {/* Show Rules – opens rules drawer from the right */}
+          <Drawer direction="right">
+            <DrawerTrigger asChild>
+              <Button
+                variant="default"
+                size="sm"
+                className="shrink-0 gap-1.5"
+              >
+                <Scale className="size-4" />
+                Show Rules
+              </Button>
+            </DrawerTrigger>
+            <DrawerContent className="h-full w-full md:w-[40vw] md:min-w-[30vw] md:max-w-[40vw] rounded-none border-l">
+              <RulesDrawerContent rules={rulesJson ?? null} />
+            </DrawerContent>
+          </Drawer>
         </div>
       </CardHeader>
 

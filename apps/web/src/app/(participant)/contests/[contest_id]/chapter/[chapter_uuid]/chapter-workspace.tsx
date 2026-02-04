@@ -9,6 +9,11 @@ import { ChapterSidebar } from "@/components/participant/chapter-sidebar";
 import { ChapterHeader } from "@/components/participant/chapter-header";
 import { ChapterInstructions } from "@/components/participant/chapter-instructions";
 import { TestCasesList } from "@/components/participant/test-cases-list";
+import {
+  ResizablePanelGroup,
+  ResizablePanel,
+  ResizableHandle,
+} from "@/components/ui/resizable";
 import { ArrowLeft, Menu, X } from "lucide-react";
 import Link from "next/link";
 import type { ParticipantStatus, ChapterDetail } from "@/types/participant";
@@ -95,7 +100,7 @@ export default function ChapterWorkspace({
     return (
       <div className="flex h-screen w-full max-w-full overflow-hidden">
         {/* Sidebar Skeleton */}
-        <div className="hidden lg:block w-80 flex-shrink-0 border-r bg-muted/30">
+        <div className="hidden lg:block w-80 flex-shrink-0 border-r border-border bg-muted/30">
           <div className="p-4 space-y-4">
             <Skeleton className="h-10 w-full" />
             <Skeleton className="h-32 w-full rounded-2xl" />
@@ -105,11 +110,26 @@ export default function ChapterWorkspace({
         </div>
 
         {/* Main Content Skeleton */}
-        <div className="flex-1 min-w-0 overflow-auto">
-          <div className="container mx-auto p-6 space-y-6">
+        <div className="flex-1 min-w-0 flex flex-col">
+          {/* Header Skeleton */}
+          <div className="p-4 border-b border-border">
             <Skeleton className="h-10 w-32" />
-            <Skeleton className="h-40 rounded-2xl" />
-            <Skeleton className="h-96 rounded-2xl" />
+          </div>
+
+          {/* Resizable Content Skeleton */}
+          <div className="flex-1 flex flex-col">
+            <div className="flex-1 overflow-auto">
+              <div className="container mx-auto p-6 space-y-6">
+                <Skeleton className="h-40 rounded-2xl" />
+                <Skeleton className="h-64 rounded-2xl" />
+              </div>
+            </div>
+            <div className="h-px bg-border" />
+            <div className="flex-1 overflow-auto">
+              <div className="container mx-auto p-6">
+                <Skeleton className="h-96 rounded-2xl" />
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -131,99 +151,31 @@ export default function ChapterWorkspace({
     );
   }
 
-  return (
-    <div className="flex h-screen w-full max-w-full overflow-hidden">
-      {/* Mobile Sidebar Overlay */}
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
-
-      {/* Sidebar */}
-      <div
-        className={`
-          fixed lg:static inset-y-0 left-0 z-50
-          w-80 flex-shrink-0 border-r bg-background
-          transform transition-transform duration-200 ease-in-out
-          ${sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}
-        `}
-      >
-        <div className="flex items-center justify-between p-4 border-b lg:hidden">
-          <h2 className="font-semibold">Chapters</h2>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setSidebarOpen(false)}
-          >
-            <X className="size-5" />
+  const mainContent = (
+    <div className="flex flex-col h-full min-w-0">
+      {/* Desktop header inside main panel */}
+      <div className="hidden lg:flex items-center gap-4 p-4 border-b border-border bg-background flex-shrink-0">
+        <Link href={`/contests/${contestId}`}>
+          <Button variant="ghost" size="sm">
+            <ArrowLeft className="mr-2 size-4" />
+            Back to Contest
           </Button>
-        </div>
-
-        <ChapterSidebar
-          contestId={contestId}
-          currentChapterUuid={chapterUuid}
-          chapters={status?.chapters || []}
-          participantStats={
-            status
-              ? {
-                  totalScore: status.participant.totalScore,
-                  rank: status.participant.rank,
-                }
-              : undefined
-          }
-        />
+        </Link>
       </div>
 
-      {/* Main Content */}
-      <div className="flex-1 min-w-0 overflow-auto">
+      {/* Single scrollable column: instructions on top, test cases below (no vertical resize) */}
+      <div className="flex-1 min-h-0 overflow-auto">
         <div className="container mx-auto p-6 space-y-6">
-          {/* Mobile Header with Menu Button */}
-          <div className="flex items-center gap-4">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="lg:hidden"
-              onClick={() => setSidebarOpen(true)}
-            >
-              <Menu className="size-5" />
-            </Button>
-
-            <Link href={`/contests/${contestId}`}>
-              <Button variant="ghost" size="sm">
-                <ArrowLeft className="mr-2 size-4" />
-                Back to Contest
-              </Button>
-            </Link>
-          </div>
-
-          {/* Chapter Header */}
           <ChapterHeader
             chapter={chapter}
             contestId={contestId}
-            onTestFileDownloaded={async () => {
-              try {
-                const response = await apiClient<ChapterDetail>(
-                  `/api/contest/${contestId}/chapters/${chapterUuid}`
-                );
-                if (response.data) {
-                  setChapter(response.data);
-                }
-              } catch (err) {
-                // Silently fail
-              }
-            }}
+            rulesJson={chapter?.contest?.rulesJson ?? status?.contest.rulesJson}
           />
-
-          {/* Chapter Instructions */}
           <ChapterInstructions
             expectations={chapter.expectations}
-            rules={status?.contest.rulesJson}
+            rules={chapter?.contest?.rulesJson ?? status?.contest.rulesJson}
             chapterUuid={chapterUuid}
           />
-
-          {/* Test Cases List */}
           <TestCasesList
             chapter={chapter}
             contestId={contestId}
@@ -232,16 +184,94 @@ export default function ChapterWorkspace({
                 const response = await apiClient<ChapterDetail>(
                   `/api/contest/${contestId}/chapters/${chapterUuid}`
                 );
-                if (response.data) {
-                  setChapter(response.data);
-                }
-              } catch (err) {
+                if (response.data) setChapter(response.data);
+              } catch {
                 // Silently fail
               }
             }}
           />
         </div>
       </div>
+    </div>
+  );
+
+  const sidebarContent = (
+    <ChapterSidebar
+      contestId={contestId}
+      currentChapterUuid={chapterUuid}
+      chapters={status?.chapters || []}
+      participantStats={
+        status
+          ? {
+              totalScore: status.participant.totalScore,
+              rank: status.participant.rank,
+            }
+          : undefined
+      }
+      currentUserId={session?.user?.id}
+    />
+  );
+
+  return (
+    <div className="flex h-screen w-full max-w-full overflow-hidden flex-col">
+      {/* Mobile Header */}
+      <div className="flex items-center gap-4 p-4 border-b border-border bg-background flex-shrink-0 lg:hidden">
+        <Button variant="ghost" size="icon" onClick={() => setSidebarOpen(true)}>
+          <Menu className="size-5" />
+        </Button>
+        <Link href={`/contests/${contestId}`}>
+          <Button variant="ghost" size="sm">
+            <ArrowLeft className="mr-2 size-4" />
+            Back to Contest
+          </Button>
+        </Link>
+      </div>
+
+      {/* Mobile Sidebar Overlay */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      {/* Mobile sidebar (drawer) */}
+      <div
+        className={`
+          fixed lg:hidden inset-y-0 left-0 z-50 w-80 flex-shrink-0 border-r border-border bg-background
+          transform transition-transform duration-200 ease-in-out
+          ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}
+        `}
+        style={{ top: "57px" }}
+      >
+        <div className="flex items-center justify-between p-4 border-b border-border">
+          <h2 className="font-semibold">Chapters</h2>
+          <Button variant="ghost" size="icon" onClick={() => setSidebarOpen(false)}>
+            <X className="size-5" />
+          </Button>
+        </div>
+        {sidebarContent}
+      </div>
+
+      {/* Mobile: main content only (no resize) */}
+      <div className="flex-1 min-w-0 flex flex-col lg:hidden">{mainContent}</div>
+
+      {/* Desktop: resizable split between sidebar and main (handle between left and right) */}
+      <ResizablePanelGroup
+        orientation="horizontal"
+        className="flex-1 min-h-0 hidden lg:flex"
+        autoSave="chapter-workspace-sidebar"
+      >
+        <ResizablePanel defaultSize="22" minSize="18" maxSize="40">
+          <div className="h-full flex flex-col border-r border-border bg-background">
+            {sidebarContent}
+          </div>
+        </ResizablePanel>
+        <ResizableHandle withHandle />
+        <ResizablePanel defaultSize="78" minSize="50">
+          {mainContent}
+        </ResizablePanel>
+      </ResizablePanelGroup>
     </div>
   );
 }

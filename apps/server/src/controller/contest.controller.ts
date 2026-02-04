@@ -4,6 +4,7 @@ import leaderboardService from "@/services/leaderboard.service";
 import { presignDownload } from "@/services/s3.service";
 import { parsePRDDocument, scrape } from "@/services/scrape.service";
 import submissionService from "@/services/submissions.service";
+import { serializeChapterDescription } from "@/utils/description";
 import { createContestSchema, submitChapterResultsSchema, updateContestSchema } from "@/utils/types";
 import prisma from "@devblitz-v1/db";
 import type { Request, Response } from "express";
@@ -116,7 +117,7 @@ const createContest = async (req: Request, res: Response) => {
                 data: {
                     contestId: contest.id,
                     name: chapter.name,
-                    description: chapter.description,
+                    description: serializeChapterDescription(chapter.description),
                     expectations: chapter.expectations,
                     uuid: crypto.randomUUID(),
                     order: chapter.order,
@@ -368,7 +369,9 @@ const updateContest = async (req: Request, res: Response) => {
                             where: { id: chapterData.id },
                             data: {
                                 name: chapterData.name,
-                                description: chapterData.description,
+                                ...(chapterData.description !== undefined && {
+                                    description: serializeChapterDescription(chapterData.description),
+                                }),
                                 order: chapterData.order,
                                 totalTests: chapterData.totalTests,
                                 minPassThreshold: chapterData.minPassThreshold,
@@ -425,7 +428,7 @@ const updateContest = async (req: Request, res: Response) => {
                             data: {
                                 contestId: contest.id,
                                 name: chapterData.name,
-                                description: chapterData.description,
+                                description: serializeChapterDescription(chapterData.description),
                                 uuid: crypto.randomUUID(),
                                 order: chapterData.order,
                                 totalTests: chapterData.totalTests,
@@ -767,7 +770,7 @@ const joinContest = async (req: Request, res: Response) => {
             where: {
                 id: id as string,
                 status: "UPCOMING",
-                startDate: { gte: new Date() },
+                // startDate: { gte: new Date() },
             },
         });
 
@@ -778,7 +781,23 @@ const joinContest = async (req: Request, res: Response) => {
             });
         }
 
-        const userContest = await prisma.userContest.create({
+        // check if user already joined the contest
+        const userContest = await prisma.userContest.findFirst({
+            where: {
+                userId: participant_id,
+                contestId: id as string,
+            },
+        });
+        
+        if (userContest) {
+            return res.status(200).json({
+                success: true,
+                message: "You have already joined the contest",
+                data: userContest,
+            });
+        }
+
+        const newUserContest = await prisma.userContest.create({
             data: {
                 userId: participant_id,
                 contestId: id as string,
@@ -788,7 +807,7 @@ const joinContest = async (req: Request, res: Response) => {
         return res.status(200).json({
             success: true,
             message: "Contest joined successfully",
-            data: userContest,
+            data: newUserContest,
         });
     } catch (error) {
         console.error("Error while joining contest:", error);
@@ -1211,6 +1230,8 @@ const getContestList = async (req: Request, res: Response) => {
                     id: true,
                     name: true,
                     status: true,
+                    startDate: true,
+                    endDate: true,
                     createdAt: true,
                     _count: {
                         select: {
@@ -1468,7 +1489,6 @@ const unlockTest = async (req: Request, res: Response) => {
 const getChapter = async (req: Request, res: Response) => {
     try {
         const { uuid } = req.params;
-        const userId = req.user.id;
 
         const chapter = await prisma.chapter.findUnique({
             where: { uuid: uuid as string },
@@ -1478,6 +1498,7 @@ const getChapter = async (req: Request, res: Response) => {
                     select: {
                         id: true,
                         status: true,
+                        rulesJson: true,
                     }
                 }
             }

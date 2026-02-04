@@ -190,7 +190,7 @@ export default function ContestsTable({ initialContests = [] }: ContestsTablePro
 			id: "chapters",
 			header: "Chapters",
 			cell: ({ row }) => {
-				const chapters = row.original._count.chapters;
+				const chapters = row.original?.totalChapters;
 				return chapters ? chapters : "-";
 			},
 		},

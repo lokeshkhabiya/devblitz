@@ -1,10 +1,29 @@
 import z from "zod";
 
+export const DescriptionBlockSchema = z.object({
+    type: z.enum(["heading", "paragraph", "list", "code"]),
+    text: z.string().nullable(),
+    level: z.union([z.literal(1), z.literal(2), z.literal(3)]).nullable(),
+    items: z.array(z.string()).nullable(),
+    ordered: z.boolean().nullable(),
+    code: z.string().nullable(),
+    language: z.string().nullable(),
+});
+
+export const StructuredDescriptionSchema = z.object({
+    blocks: z.array(DescriptionBlockSchema),
+});
+
+export const ChapterDescriptionSchema = z.union([
+    z.string(),
+    StructuredDescriptionSchema,
+]);
+
 export const TestPlanSchema = z.object({
     chapters: z.array(
         z.object({
             name: z.string(),
-            description: z.string(),
+            description: ChapterDescriptionSchema,
             expectations: z.string(),
             order: z.number(),
             tests: z.array(

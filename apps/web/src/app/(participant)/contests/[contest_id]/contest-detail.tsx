@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { JoinContestCard } from "@/components/participant/join-contest-card";
 import { RulesPreview } from "@/components/participant/rules-preview";
 import { ParticipantChapterCard } from "@/components/participant/participant-chapter-card";
-import { ArrowLeft, Trophy, Users, BookOpen, Calendar } from "lucide-react";
+import { ArrowLeft, Trophy, Users, BookOpen, Calendar, Terminal, Copy, Check } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
 import type { Contest, ParticipantStatus } from "@/types/participant";
@@ -27,6 +27,49 @@ interface ContestDetailProps {
   session: Session;
 }
 
+function renderContestDescription(markdown: string): string {
+  if (!markdown) return "";
+
+  const escapeHtml = (str: string) =>
+    str
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+
+  const renderInline = (text: string) => {
+    const escaped = escapeHtml(text);
+    // Bold (**text**)
+    return escaped.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  };
+
+  const blocks = markdown
+    .split(/\r?\n\r?\n/)
+    .map((block) => block.trim())
+    .filter(Boolean);
+
+  const htmlBlocks = blocks.map((block) => {
+    const lines = block
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+
+    const isListBlock =
+      lines.length > 0 && lines.every((line) => line.startsWith("- "));
+
+    if (isListBlock) {
+      const items = lines
+        .map((line) => line.replace(/^-+\s*/, ""))
+        .map((content) => `<li>${renderInline(content)}</li>`)
+        .join("");
+      return `<ol class="list-decimal list-inside space-y-1 pl-4">${items}</ol>`;
+    }
+
+    return `<p>${renderInline(lines.join(" "))}</p>`;
+  });
+
+  return htmlBlocks.join("");
+}
+
 export default function ContestDetail({ contestId, session }: ContestDetailProps) {
   const router = useRouter();
   const [isJoining, setIsJoining] = useState(false);
@@ -34,6 +77,14 @@ export default function ContestDetail({ contestId, session }: ContestDetailProps
   const [status, setStatus] = useState<ParticipantStatus | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [copiedCommand, setCopiedCommand] = useState<string | null>(null);
+
+  const copyToClipboard = (command: string, label: string) => {
+    navigator.clipboard.writeText(command);
+    setCopiedCommand(label);
+    toast.success("Command copied to clipboard!");
+    setTimeout(() => setCopiedCommand(null), 2000);
+  };
 
   const fetchContest = async () => {
     try {
@@ -66,7 +117,7 @@ export default function ContestDetail({ contestId, session }: ContestDetailProps
 
   useEffect(() => {
     let isMounted = true;
-    let intervalId: NodeJS.Timeout;
+    let intervalId: NodeJS.Timeout | undefined;
 
     const loadData = async () => {
       await fetchContest();
@@ -76,7 +127,7 @@ export default function ContestDetail({ contestId, session }: ContestDetailProps
 
     return () => {
       isMounted = false;
-      clearInterval(intervalId);
+      if (intervalId) clearInterval(intervalId);
     };
   }, [contestId]);
 
@@ -203,7 +254,12 @@ export default function ContestDetail({ contestId, session }: ContestDetailProps
             </div>
             <h1 className="text-3xl font-bold mb-2">{contest.name}</h1>
             {contest.description && (
-              <p className="text-muted-foreground">{contest.description}</p>
+              <div
+                className="text-muted-foreground space-y-2"
+                dangerouslySetInnerHTML={{
+                  __html: renderContestDescription(contest.description),
+                }}
+              />
             )}
           </div>
         </div>
@@ -225,6 +281,62 @@ export default function ContestDetail({ contestId, session }: ContestDetailProps
             </div>
           )}
         </div>
+
+        {/* CLI: Commands to start the contest */}
+        <Card className="rounded-2xl border-border">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Terminal className="size-5" />
+              Get started with CLI
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            <p className="text-sm text-muted-foreground mb-3">
+              Run these commands in order to start this contest locally:
+            </p>
+            {[
+              {
+                label: "login",
+                description: "Authenticate with DevBlitz",
+                command: "devblitz login",
+              },
+              {
+                label: "init",
+                description: "Join this contest and set up your workspace",
+                command: `devblitz init ${contestId}`,
+              },
+            ].map((cmd) => (
+              <div
+                key={cmd.label}
+                className="p-3 rounded-lg border border-border bg-white text-zinc-800 dark:border-0 dark:bg-black/90 dark:text-zinc-300"
+              >
+                <div className="flex items-start justify-between gap-2 mb-2">
+                  <p className="text-xs text-zinc-500 dark:text-gray-400">
+                    # {cmd.description}
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 px-2 text-zinc-500 hover:text-zinc-900 dark:text-gray-400 dark:hover:text-white"
+                    onClick={() => copyToClipboard(cmd.command, cmd.label)}
+                  >
+                    {copiedCommand === cmd.label ? (
+                      <Check className="size-3" />
+                    ) : (
+                      <Copy className="size-3" />
+                    )}
+                  </Button>
+                </div>
+                <code className="text-sm font-mono text-green-700 dark:text-green-400">
+                  {cmd.command}
+                </code>
+              </div>
+            ))}
+            <p className="text-xs text-muted-foreground mt-2">
+              Then open a chapter and run <code className="font-mono text-green-700 dark:text-green-400">devblitz run &lt;chapter-uuid&gt;</code> to attempt it.
+            </p>
+          </CardContent>
+        </Card>
 
         {/* User Progress (if joined) */}
         {isJoined && status && (
@@ -286,7 +398,7 @@ export default function ContestDetail({ contestId, session }: ContestDetailProps
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
             {status?.chapters?.map((chapter) => (
               <ParticipantChapterCard
-                key={chapter.id}
+                key={chapter.uuid}
                 chapter={chapter}
                 contestId={contestId}
                 isLocked={!chapter.isUnlocked}

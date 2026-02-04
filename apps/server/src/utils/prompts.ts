@@ -1,10 +1,10 @@
 export const generateContestChaptersPrompt = (
-  rulesJsonString: string,
-  prdText: string,
-  name: string,
-  description: string
+	rulesJsonString: string,
+	prdText: string,
+	name: string,
+	description: string
 ) => {
-  return `You are a QA agent for a fullstack dev contest platform. Given this extracted rules JSON from the PRD, generate a structured test plan divided into sequential chapters (each mapping to an API endpoint or foundational setup, e.g., DB models, /api/auth/signup).
+	return `You are a QA agent for a fullstack dev contest platform. Given this extracted rules JSON from the PRD, generate a structured test plan divided into sequential chapters (each mapping to an API endpoint or foundational setup, e.g., DB models, /api/auth/signup).
 
 Prioritize early chapters for foundational elements that can be tested independently, without relying on API routes, HTTP/WebSocket interactions, or specific framework implementations. These foundational chapters should focus on:
 
@@ -26,9 +26,14 @@ Later chapters can build on these foundations by incorporating:
 This approach ensures tests are modular, can run in isolation, and don't assume specific technology choices beyond what's specified in the PRD.
 
 For each chapter, provide:
-- name: Chapter name
-- description: Chapter description
-- expectations: Detailed expectations (e.g., "Validate email uniqueness, return 201 on success, use JWT, enforce role defaults")
+- name: Clear, concise chapter name (e.g., "User Signup & Authentication", "Contest Management API")
+- description: A STRUCTURED object with a "blocks" array (not a plain string). Each block makes the description easy to read in the UI. Use these block types:
+  * {"type": "heading", "level": 1|2|3, "text": "Section Title"} — for section titles (e.g. "Overview", "Models", "Validation Rules")
+  * {"type": "paragraph", "text": "..."} — for body paragraphs
+  * {"type": "list", "items": ["item1", "item2", ...], "ordered": false} — bullet list; use "ordered": true for numbered steps
+  * {"type": "code", "code": "example content", "language": "json"} — for code/schema examples (language optional: json, typescript, etc.)
+  Build a logical flow: start with a short overview (heading + paragraph), then use headings to separate topics (e.g. "Database Models", "Field Requirements", "Validation Rules"), use lists for specifications and bullet points, and code blocks for examples. This description is the ONLY guidance participants see (test cases are hidden), so it must be thorough, scannable, and actionable.
+- expectations: Internal detailed expectations used as the foundation for creating the description (e.g., "Validate email uniqueness, return 201 on success, use JWT, enforce role defaults")
 - order: Sequential number starting from 1
 - tests: Array of test cases, each with:
 - description: What the test validates (ensure descriptions are clear and testable with Vitest, focusing on expectations like schema enforcement, error throwing, or response formats). Include comprehensive coverage: success paths, all individual missing required fields, invalid formats (e.g., email, dates, roles), duplicates, boundary values, unauthorized/forbidden cases, not found errors, malformed requests, and any PRD-specific edge cases.
@@ -36,6 +41,12 @@ For each chapter, provide:
 - difficulty: One of "EASY", "MEDIUM", or "HARD"
 - totalTests: Total number of tests in this chapter
 - minPassThreshold: Minimum number of tests that must pass (typically 50-60% of totalTests)
+
+CRITICAL REMINDERS:
+- Participants will ONLY see the chapter name and description - they will NOT see test cases, expectations, or test descriptions
+- The chapter description must be the STRUCTURED object with "blocks" array (heading, paragraph, list, code) — never a single long string
+- Transform all expectations into participant-friendly, well-structured content (use headings, lists, and code blocks for clarity)
+- Include specific technical requirements (response formats, status codes, validation rules) in the description blocks
 
 Focus on functional, edge, and best-practice tests based on the PRD. Ensure tests are modular and can be executed in sequence, with early chapters enabling later ones. Aim for 8-15 test cases per API chapter to cover positive, negative, and edge scenarios thoroughly.
 
@@ -52,15 +63,15 @@ Output as JSON matching the schema.`;
 };
 
 export const buildContestContextPack = (params: {
-  contestName: string;
-  contestDescription?: string | null;
-  prdText: string;
+	contestName: string;
+	contestDescription?: string | null;
+	prdText: string;
 }) => {
-  const { contestName, contestDescription, prdText } = params;
+	const { contestName, contestDescription, prdText } = params;
 
-  // This is a deterministic “context pack” string we can reuse across batches.
-  // It encodes the PRD plus the expected testkit + Vitest contract.
-  return `
+	// This is a deterministic “context pack” string we can reuse across batches.
+	// It encodes the PRD plus the expected testkit + Vitest contract.
+	return `
 You are an expert QA engineer generating automated tests for a fullstack coding contest.
 You will generate Vitest test files that will run on each participant's local machine.
 
@@ -106,34 +117,34 @@ ${prdText}
 };
 
 export const generateChapterBatchTestsPrompt = (params: {
-  contextPack: string;
-  chapters: {
-    chapterUuid: string;
-    name: string;
-    description: string;
-    order: number;
-    tests: {
-      description: string;
-      points: number;
-      difficulty: "EASY" | "MEDIUM" | "HARD";
-    }[];
-  }[];
+	contextPack: string;
+	chapters: {
+		chapterUuid: string;
+		name: string;
+		description: string;
+		order: number;
+		tests: {
+			description: string;
+			points: number;
+			difficulty: "EASY" | "MEDIUM" | "HARD";
+		}[];
+	}[];
 }) => {
-  const { contextPack, chapters } = params;
+	const { contextPack, chapters } = params;
 
-  const chaptersJson = JSON.stringify(
-    chapters.map((ch) => ({
-      chapterUuid: ch.chapterUuid,
-      name: ch.name,
-      description: ch.description ?? "",
-      order: ch.order,
-      tests: ch.tests,
-    })),
-    null,
-    2
-  );
+	const chaptersJson = JSON.stringify(
+		chapters.map((ch) => ({
+			chapterUuid: ch.chapterUuid,
+			name: ch.name,
+			description: ch.description ?? "",
+			order: ch.order,
+			tests: ch.tests,
+		})),
+		null,
+		2
+	);
 
-  return `
+	return `
 ${contextPack}
 
 Now you will generate Vitest test files for a BATCH of chapters from this contest.
@@ -141,9 +152,9 @@ Now you will generate Vitest test files for a BATCH of chapters from this contes
 For each chapter, you are given:
 - chapterUuid: globally unique stable identifier for the chapter
 - name: chapter name
-- description: chapter description
+- description: comprehensive participant-facing description (this is what participants see - they do NOT see the test cases)
 - order: sequential chapter number
-- tests: an array of test definitions with description, points, and difficulty
+- tests: an array of test definitions with description, points, and difficulty (HIDDEN from participants)
 
 For EACH chapter in the batch you MUST output:
 - chapterUuid: the same UUID you received
@@ -185,11 +196,11 @@ ${chaptersJson}
 };
 
 export const generateContestRulesPrompt = (
-  prdText: string,
-  name: string,
-  description: string
+	prdText: string,
+	name: string,
+	description: string
 ) => {
-  return `You are an AI rules extractor for a dev contest platform. Given this PRD, normalize it into a global rules file. Extract and structure:
+	return `You are an AI rules extractor for a dev contest platform. Given this PRD, normalize it into a global rules file. Extract and structure:
 
 - contestOverview: Include name, description, objective.
 - techStack: List of technologies.

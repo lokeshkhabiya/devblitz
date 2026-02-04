@@ -1,3 +1,18 @@
+/** Structured description block (single object shape to match API schema; no oneOf) */
+export interface DescriptionBlock {
+  type: "heading" | "paragraph" | "list" | "code";
+  text?: string;
+  level?: 1 | 2 | 3;
+  items?: string[];
+  ordered?: boolean;
+  code?: string;
+  language?: string;
+}
+
+export interface StructuredDescription {
+  blocks: DescriptionBlock[];
+}
+
 export type ContestStatus = "DRAFT" | "UPCOMING" | "ACTIVE" | "COMPLETED" | "CANCELLED";
 export type TestDifficulty = "EASY" | "MEDIUM" | "HARD";
 export type TestFileStatus = "NONE" | "QUEUED" | "GENERATING" | "READY" | "FAILED";
@@ -18,9 +33,7 @@ export interface Contest {
   createdAt: string;
   updatedAt: string;
   chapters?: Chapter[];
-  _count: {
-    chapters: number;
-  };
+  totalChapters?: number;
 }
 
 export interface Chapter {

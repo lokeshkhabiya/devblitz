@@ -269,13 +269,13 @@ export function getContestStatusColor(status: string): string {
 export function getTestDifficultyColor(difficulty: string): string {
   switch (difficulty) {
     case "EASY":
-      return "bg-green-500/10 text-green-500";
+      return "bg-green-500/10 text-green-500 border-border";
     case "MEDIUM":
-      return "bg-yellow-500/10 text-yellow-500";
+      return "bg-yellow-500/10 text-yellow-500 border-border";
     case "HARD":
-      return "bg-red-500/10 text-red-500";
+      return "bg-red-500/10 text-red-500 border-border";
     default:
-      return "bg-gray-500/10 text-gray-500";
+      return "bg-gray-500/10 text-gray-500 border-border";
   }
 }
 

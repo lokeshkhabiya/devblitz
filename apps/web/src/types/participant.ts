@@ -167,6 +167,11 @@ export interface ChapterDetail {
     maxPoints: number;
     isUnlocked: boolean;
   };
+  contest?: {
+    id: string;
+    status: string;
+    rulesJson?: unknown;
+  };
 }
 
 export interface TestInfo {

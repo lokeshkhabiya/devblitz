@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import React, { useState } from "react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -73,7 +73,7 @@ export function TestCasesList({
 
   return (
     <>
-      <Card className="rounded-2xl">
+      <Card className="rounded-2xl border-border">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <AlertCircle className="size-5" />
@@ -81,10 +81,10 @@ export function TestCasesList({
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="rounded-lg border">
+          <div className="rounded-lg border border-border">
             <Table>
               <TableHeader>
-                <TableRow>
+                <TableRow className="border-border">
                   <TableHead className="w-16">#</TableHead>
                   <TableHead>Description</TableHead>
                   <TableHead className="w-32">Status</TableHead>
@@ -95,8 +95,8 @@ export function TestCasesList({
               </TableHeader>
               <TableBody>
                 {testResults.map((test) => (
-                  <>
-                    <TableRow key={test.testId}>
+                  <React.Fragment key={test.testId}>
+                    <TableRow className="border-border">
                       <TableCell className="font-medium">
                         {test.testNumber}
                       </TableCell>
@@ -162,11 +162,11 @@ export function TestCasesList({
 
                     {/* Expanded Row for Failure Details */}
                     {expandedTests.has(test.testId) && test.failureDetails && (
-                      <TableRow>
+                      <TableRow className="border-border">
                         <TableCell colSpan={6} className="bg-muted/30">
                           <div className="py-3 px-4 space-y-2">
                             <h4 className="font-semibold text-sm">Failure Details:</h4>
-                            <div className="p-3 bg-background rounded-lg border">
+                            <div className="p-3 bg-background rounded-lg border border-border">
                               <pre className="text-xs text-red-600 dark:text-red-400 whitespace-pre-wrap font-mono">
                                 {test.failureDetails}
                               </pre>
@@ -180,7 +180,7 @@ export function TestCasesList({
                         </TableCell>
                       </TableRow>
                     )}
-                  </>
+                  </React.Fragment>
                 ))}
               </TableBody>
             </Table>

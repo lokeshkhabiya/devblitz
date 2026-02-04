@@ -6,6 +6,7 @@ import { Lock, CheckCircle, PlayCircle, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import type { ChapterProgress } from "@/types/participant";
 import { getChapterCompletionPercentage } from "@/lib/participant-utils";
+import { ChapterDescriptionView } from "@/components/chapter-description-view";
 
 interface ParticipantChapterCardProps {
   chapter: ChapterProgress;
@@ -82,9 +83,12 @@ export function ParticipantChapterCard({
 
         <CardContent>
           {chapter.description && (
-            <p className="text-sm text-muted-foreground line-clamp-2 mb-4">
-              {chapter.description}
-            </p>
+            <div className="mb-4">
+              <ChapterDescriptionView
+                description={chapter.description}
+                compact
+              />
+            </div>
           )}
 
           {/* Progress */}

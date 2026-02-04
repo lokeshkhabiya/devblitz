@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { ChevronDown, ChevronUp, Edit2, Trash2 } from "lucide-react";
 import { useState } from "react";
 import TestsList from "@/components/tests-list";
+import { ChapterDescriptionView } from "@/components/chapter-description-view";
 
 interface ChapterCardProps {
   chapter: Chapter;
@@ -75,7 +76,15 @@ export default function ChapterCard({
                 {chapter.testFileStatus}
               </Badge>
             </div>
-            <CardDescription>{chapter.description}</CardDescription>
+            {chapter.description && (
+              <CardDescription>
+                <ChapterDescriptionView
+                  description={chapter.description}
+                  className="text-sm space-y-2"
+                  collapsible
+                />
+              </CardDescription>
+            )}
           </div>
 
           {isEditable && (

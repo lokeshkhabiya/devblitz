@@ -9,6 +9,7 @@ import {
     RulesSchema,
     TestPlanSchema,
 } from "../utils/schemas";
+import { flattenChapterDescriptionForPrompt } from "../utils/description";
 import {
     buildContestContextPack,
     generateChapterBatchTestsPrompt,
@@ -90,7 +91,7 @@ export const generateChapterTestFilesBatch = async (params: {
             contextPack,
             chapters: chapters.map(({ description, ...rest }) => ({
                 ...rest,
-                description: description ?? "",
+                description: flattenChapterDescriptionForPrompt(description ?? "") || "",
             })),
         });
 
