@@ -85,7 +85,7 @@ export function ChapterSidebar({
       {/* Chapters List */}
       <div className="flex-1 overflow-auto p-4">
         <h3 className="font-semibold mb-3 px-2">Chapters</h3>
-        <div className="space-y-3">
+        <div className="flex flex-col gap-4">
           {chapters.map((chapter) => {
             const isLocked = !chapter.isUnlocked;
             const isCurrent = chapter.uuid === currentChapterUuid;

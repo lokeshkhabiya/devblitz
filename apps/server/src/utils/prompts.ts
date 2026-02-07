@@ -4,49 +4,48 @@ export const generateContestChaptersPrompt = (
 	name: string,
 	description: string
 ) => {
-	return `You are a QA agent for a fullstack dev contest platform. Given this extracted rules JSON from the PRD, generate a structured test plan divided into sequential chapters (each mapping to an API endpoint or foundational setup, e.g., DB models, /api/auth/signup).
+	return `You are a QA agent for a fullstack dev contest platform. Given this extracted rules JSON from the PRD, generate a structured test plan divided into sequential chapters.
 
-Prioritize early chapters for foundational elements that can be tested independently, without relying on API routes, HTTP/WebSocket interactions, or specific framework implementations. These foundational chapters should focus on:
+IMPORTANT: ALL tests must be HTTP endpoint tests. Do NOT create tests that:
+- Check for specific file structures or folder organization
+- Look for schema files, model declarations, or specific code patterns
+- Use static file analysis (fileExists, readText) to verify implementation details
+- Assume any particular file naming convention or directory structure
 
-1. **Data Models & Schema Validation**: Test data structure definitions, field requirements, constraints, type validations, and relationships - whether using an ORM, ODM, or plain data structures.
+Each chapter should map to an API endpoint or group of related endpoints. Structure chapters in this order:
 
-2. **Core Business Logic**: Test pure functions, utility modules, validation logic, and domain-specific rules that operate independently of infrastructure.
+1. **Setup & Health Check**: Basic server connectivity, health endpoints
+2. **Authentication Endpoints**: Signup, login, logout, token refresh
+3. **Core CRUD Endpoints**: Main resource creation, reading, updating, deletion
+4. **Business Logic Endpoints**: Domain-specific operations and workflows
+5. **Advanced Features**: Real-time, integrations, complex queries
 
-3. **Data Access Layer**: Test basic CRUD operations, query logic, and data persistence mechanisms using whatever data access pattern the project employs (ORM methods, repository patterns, database clients, etc.).
-
-4. **Configuration & Setup**: Test environment configuration, initialization logic, and foundational setup that other components depend on.
-
-Later chapters can build on these foundations by incorporating:
-- API endpoints and HTTP request/response handling
-- Authentication and authorization flows
-- Real-time communication features
-- Integration between multiple components
-- End-to-end workflows
-
-This approach ensures tests are modular, can run in isolation, and don't assume specific technology choices beyond what's specified in the PRD.
+All validation (schema, data types, constraints) should be tested THROUGH the API responses, not by inspecting source files.
 
 For each chapter, provide:
 - name: Clear, concise chapter name (e.g., "User Signup & Authentication", "Contest Management API")
 - description: A STRUCTURED object with a "blocks" array (not a plain string). Each block makes the description easy to read in the UI. Use these block types:
-  * {"type": "heading", "level": 1|2|3, "text": "Section Title"} — for section titles (e.g. "Overview", "Models", "Validation Rules")
+  * {"type": "heading", "level": 1|2|3, "text": "Section Title"} — for section titles (e.g. "Overview", "Endpoints", "Validation Rules")
   * {"type": "paragraph", "text": "..."} — for body paragraphs
   * {"type": "list", "items": ["item1", "item2", ...], "ordered": false} — bullet list; use "ordered": true for numbered steps
   * {"type": "code", "code": "example content", "language": "json"} — for code/schema examples (language optional: json, typescript, etc.)
-  Build a logical flow: start with a short overview (heading + paragraph), then use headings to separate topics (e.g. "Database Models", "Field Requirements", "Validation Rules"), use lists for specifications and bullet points, and code blocks for examples. This description is the ONLY guidance participants see (test cases are hidden), so it must be thorough, scannable, and actionable.
-- expectations: Internal detailed expectations used as the foundation for creating the description (e.g., "Validate email uniqueness, return 201 on success, use JWT, enforce role defaults")
+  Build a logical flow: start with a short overview (heading + paragraph), then use headings to separate topics (e.g. "Endpoints", "Request/Response Format", "Validation Rules"), use lists for specifications and bullet points, and code blocks for examples. This description is the ONLY guidance participants see (test cases are hidden), so it must be thorough, scannable, and actionable.
+- expectations: Internal detailed expectations used as the foundation for creating the description (e.g., "Validate email uniqueness via API response, return 201 on success, use JWT, enforce role defaults")
 - order: Sequential number starting from 1
 - tests: Array of test cases, each with:
-- description: What the test validates (ensure descriptions are clear and testable with Vitest, focusing on expectations like schema enforcement, error throwing, or response formats). Include comprehensive coverage: success paths, all individual missing required fields, invalid formats (e.g., email, dates, roles), duplicates, boundary values, unauthorized/forbidden cases, not found errors, malformed requests, and any PRD-specific edge cases.
+- description: What the test validates via HTTP requests (ensure descriptions focus on API behavior: status codes, response formats, validation error messages, authentication requirements). Include comprehensive coverage: success paths, missing required fields returning proper errors, invalid formats, duplicates, boundary values, unauthorized/forbidden cases, not found errors, malformed requests, and any PRD-specific edge cases.
 - points: Number of points (typically 5-20 based on complexity)
 - difficulty: One of "EASY", "MEDIUM", or "HARD"
 - totalTests: Total number of tests in this chapter
 - minPassThreshold: Minimum number of tests that must pass (typically 50-60% of totalTests)
 
 CRITICAL REMINDERS:
+- ALL tests must use HTTP requests to localhost:3000 - NO static file analysis
 - Participants will ONLY see the chapter name and description - they will NOT see test cases, expectations, or test descriptions
 - The chapter description must be the STRUCTURED object with "blocks" array (heading, paragraph, list, code) — never a single long string
 - Transform all expectations into participant-friendly, well-structured content (use headings, lists, and code blocks for clarity)
 - Include specific technical requirements (response formats, status codes, validation rules) in the description blocks
+- Test data validation through API error responses, NOT by checking source code
 
 Focus on functional, edge, and best-practice tests based on the PRD. Ensure tests are modular and can be executed in sequence, with early chapters enabling later ones. Aim for 8-15 test cases per API chapter to cover positive, negative, and edge scenarios thoroughly.
 
@@ -56,7 +55,7 @@ Contest Description: ${description}
 Rules JSON:
 ${rulesJsonString}
 
-Prd content: 
+Prd content:
 ${prdText}
 
 Output as JSON matching the schema.`;
@@ -69,7 +68,7 @@ export const buildContestContextPack = (params: {
 }) => {
 	const { contestName, contestDescription, prdText } = params;
 
-	// This is a deterministic “context pack” string we can reuse across batches.
+	// This is a deterministic "context pack" string we can reuse across batches.
 	// It encodes the PRD plus the expected testkit + Vitest contract.
 	return `
 You are an expert QA engineer generating automated tests for a fullstack coding contest.
@@ -78,35 +77,51 @@ You will generate Vitest test files that will run on each participant's local ma
 The project under test:
 - Is a TypeScript/Node project.
 - Uses standard Node APIs and libraries.
-- May expose HTTP APIs, database models, and other modules according to the PRD.
-- Assume the server is running on http://localhost:3000 (participant will start it via 'npm run start' or equivalent before running tests).
+- Exposes HTTP APIs according to the PRD.
+- The server runs on http://localhost:3000 (participant starts it via 'npm run start' or equivalent before running tests).
+
+CRITICAL RULE - HTTP-ONLY TESTING:
+ALL tests MUST verify behavior through HTTP requests to the running server.
+DO NOT use static file analysis to verify implementation. Specifically:
+- DO NOT use fileExists() or readText() to check for schema files, models, or code structure
+- DO NOT look for specific file paths, folder structures, or naming conventions
+- DO NOT check for database schema files, ORM configurations, or model definitions
+- DO NOT make assumptions about how the participant organizes their code
+
+Participants can implement the API using ANY folder structure, ANY framework, and ANY code organization.
+The ONLY thing that matters is that the HTTP endpoints behave correctly.
 
 You MUST follow these constraints:
 - Use ESM imports.
 - Use Vitest for testing: import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from "vitest".
 - Only import from:
-- "@devblitz/testkit" (a helper library provided by the platform)
-- standard Node built-ins that are explicitly allowed by the instructions
+  - "@devblitz/testkit" (a helper library provided by the platform)
+  - standard Node built-ins that are explicitly allowed by the instructions
 - DO NOT import from "child_process" or run arbitrary shell commands directly.
 - DO NOT access the network except via helpers provided by "@devblitz/testkit".
 - Each test file MUST be self-contained and executable by Vitest.
 
-The "@devblitz/testkit" module provides (for now):
-- getProjectRoot(): Promise<string>
-- fileExists(path: string): Promise<boolean>
-- readText(path: string): Promise<string>
-- runCommand(cmd: string, args: string[], options?: { cwd?: string; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>
+The "@devblitz/testkit" module provides:
 - httpRequest(options: { method: string; url: string; headers?: Record<string,string>; body?: any }): Promise<{ status: number; headers: Record<string,string>; body: any }>
+
+Note: fileExists, readText, runCommand, and getProjectRoot are available but should NOT be used for verifying implementation details. Only use httpRequest for all tests.
 
 You MUST:
 - Use clear, deterministic, and idempotent tests.
 - Avoid flaky checks (time-based, randomness, external network).
-- Prefer checking for existence of files, exports, types, HTTP route behavior, and database side effects that can be reasonably derived from the PRD.
-- For foundational chapters (e.g., data models, core logic), use static analysis with fileExists/readText or unit-style tests if applicable.
-- For API chapters, use dynamic integration tests with httpRequest to simulate real HTTP calls. Define helper functions like an async request function wrapping httpRequest, and validation helpers for success/error responses (e.g., expect exact keys: success, data, error; error as string; etc.).
+- Test ALL behavior through HTTP requests - schema validation, data constraints, business logic, everything.
+- Use dynamic integration tests with httpRequest to simulate real HTTP calls.
+- Define helper functions like an async request function wrapping httpRequest.
+- Create validation helpers for success/error responses (e.g., expect exact keys: success, data, error; error as string; etc.).
 - Use unique test data with timestamps (e.g., const testRunId = Date.now(); email: \`test\${testRunId}@example.com\`) to avoid conflicts.
 - Store temporary IDs/tokens in variables for chaining requests within the file (e.g., signup then login).
 - Cover all specified test descriptions with one 'it' per description, but ensure comprehensive assertions within each.
+
+How to test data validation:
+- Send invalid data to the API and verify the error response
+- Example: To test email uniqueness, try creating two users with the same email and expect an error response
+- Example: To test required fields, omit a field and verify the API returns a validation error
+- Example: To test data types, send wrong types and verify the API rejects them
 
 Contest name: ${contestName}
 Contest description: ${contestDescription ?? "N/A"}
@@ -162,15 +177,28 @@ For EACH chapter in the batch you MUST output:
 - Use "vitest" and "@devblitz/testkit" imports as described above.
 - Include a top-level describe() block named after the chapter.
 - Include exactly one it() block per provided test in tests[], matching the description.
-- For API-focused chapters, implement dynamic tests using httpRequest:
-  - Define BASE_URL = 'http://localhost:3000';
-  - Create a helper async function request(method, path, body?, headers?) wrapping httpRequest.
-  - Create helpers like validateSuccessResponse(body, expectedData?) and validateErrorResponse(body, expectedError) to assert exact response format.
-  - Use beforeAll/afterAll if needed for setup/cleanup.
-  - Chain requests as needed (e.g., signup to get user, login to get token, then test protected endpoint).
-  - Assert status codes, response formats, specific fields presence/absence (e.g., no password in response), error strings, etc.
-  - For edge cases, test individual missing fields, invalid inputs, auth failures, etc., as per descriptions.
-- For non-API chapters, use appropriate testkit methods like readText for static checks or runCommand for execution-based tests.
+
+ALL tests MUST use httpRequest - NO static file analysis:
+- Define BASE_URL = 'http://localhost:3000';
+- Create a helper async function request(method, path, body?, headers?) wrapping httpRequest.
+- Create helpers like validateSuccessResponse(body, expectedData?) and validateErrorResponse(body, expectedError) to assert exact response format.
+- Use beforeAll/afterAll if needed for setup/cleanup.
+- Chain requests as needed (e.g., signup to get user, login to get token, then test protected endpoint).
+- Assert status codes, response formats, specific fields presence/absence (e.g., no password in response), error strings, etc.
+- For edge cases, test individual missing fields, invalid inputs, auth failures, etc., as per descriptions.
+
+Testing data validation through the API:
+- To test required fields: Send request with missing field, expect error response with appropriate status code (400/422)
+- To test unique constraints: Create resource twice with same unique value, expect error on second request
+- To test data types: Send wrong type (string instead of number), expect validation error
+- To test field formats (email, date): Send malformed data, expect validation error
+- To test relationships: Reference non-existent ID, expect appropriate error
+
+DO NOT:
+- Use fileExists() or readText() to check for files
+- Check for schema files, model files, or specific code patterns
+- Make assumptions about folder structure or file naming
+- Use runCommand() to inspect the codebase
 
 IMPORTANT:
 - The test file MUST be valid TypeScript and ESM.

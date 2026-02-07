@@ -45,12 +45,16 @@ export default function ContestsList({ session }: ContestsListProps) {
     let intervalId: NodeJS.Timeout;
 
     const fetchContests = async () => {
+      // Compute derived values inside the effect to avoid stale closures
+      const currentStatusFilter = filter === "completed" ? "COMPLETED" : "UPCOMING,ACTIVE";
+      const currentServerSortBy = sortBy === "name" ? "name" : sortBy === "popularity" ? "popularity" : "latest";
+
       try {
         setIsLoading(true);
         const response = await listContests({
           search: debouncedSearchQuery || undefined,
-          status: statusFilter,
-          sortBy: serverSortBy,
+          status: currentStatusFilter,
+          sortBy: currentServerSortBy,
         });
 
         if (!response.data) {
@@ -76,7 +80,7 @@ export default function ContestsList({ session }: ContestsListProps) {
       isMounted = false;
       clearInterval(intervalId);
     };
-  }, [debouncedSearchQuery, statusFilter, serverSortBy]);
+  }, [debouncedSearchQuery, filter, sortBy]);
 
   // Apply client-side filters (only for join status, since server handles search/status/sort)
   const filteredContests = useMemo(() => {

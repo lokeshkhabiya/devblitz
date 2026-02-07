@@ -24,6 +24,23 @@ interface TestCasesListProps {
   onTestUnlocked?: () => void;
 }
 
+// Extended test type from API that includes user results
+interface TestWithResult {
+  id: string;
+  chapterId: string;
+  testNumber: number;
+  description: string;
+  points: number;
+  difficulty: "EASY" | "MEDIUM" | "HARD";
+  isLockedOnFail: boolean;
+  unlockCost: number;
+  status: "not-attempted" | "passed" | "failed-locked" | "failed-unlocked";
+  earnedPoints: number;
+  attempts: number;
+  failureDetails?: string | { error: string; duration?: number; timestamp?: string; attemptNumber?: number } | null;
+  viewed: boolean;
+}
+
 export function TestCasesList({
   chapter,
   contestId,
@@ -32,22 +49,31 @@ export function TestCasesList({
   const [expandedTests, setExpandedTests] = useState<Set<string>>(new Set());
   const [unlockDialogTest, setUnlockDialogTest] = useState<TestCaseResult | null>(null);
 
-  // Create test case results by merging chapter tests with user progress
-  const testResults: TestCaseResult[] = chapter.tests.map((test, index) => {
-    // Find matching test result from user progress
-    // This would come from the backend in a real implementation
+  // Use test results directly from the API (already merged with user progress)
+  const testResults: TestCaseResult[] = (chapter.tests as TestWithResult[]).map((test) => {
+    // Parse failure details if it's a string
+    let failureDetails: string | undefined = undefined;
+    if (test.failureDetails) {
+      if (typeof test.failureDetails === 'string') {
+        failureDetails = test.failureDetails;
+      } else if (typeof test.failureDetails === 'object' && test.failureDetails.error) {
+        failureDetails = test.failureDetails.error;
+      }
+    }
+
     return {
       testId: test.id,
-      testNumber: index + 1,
+      testNumber: test.testNumber,
       description: test.description,
-      status: "not-attempted" as const,
+      status: test.status,
       points: test.points,
-      earnedPoints: 0,
+      earnedPoints: test.earnedPoints,
       difficulty: test.difficulty,
-      attempts: 0,
+      attempts: test.attempts,
       isLockedOnFail: test.isLockedOnFail,
       unlockCost: test.unlockCost,
-      viewed: false,
+      viewed: test.viewed,
+      failureDetails,
     };
   });
 
@@ -94,94 +120,115 @@ export function TestCasesList({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {testResults.map((test) => (
-                  <React.Fragment key={test.testId}>
-                    <TableRow className="border-border">
-                      <TableCell className="font-medium">
-                        {test.testNumber}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <span className="line-clamp-2">{test.description}</span>
-                          {test.isLockedOnFail && test.status === "failed-locked" && (
-                            <Lock className="size-4 text-red-500 flex-shrink-0" />
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <TestStatusBadge status={test.status} />
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant="outline"
-                          className={getTestDifficultyColor(test.difficulty)}
-                        >
-                          {test.difficulty}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right font-semibold">
-                        {test.earnedPoints}/{test.points}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          {/* Unlock button for locked failed tests */}
-                          {test.status === "failed-locked" && !test.viewed && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handleUnlockTest(test)}
-                            >
-                              <Lock className="mr-1 size-3" />
-                              Unlock ({test.unlockCost} pts)
-                            </Button>
-                          )}
+                {testResults.map((test) => {
+                  const isLocked = test.status === "failed-locked";
+                  const isNotAttempted = test.status === "not-attempted";
 
-                          {/* Expand button for failed unlocked tests */}
-                          {canExpand(test) && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => toggleExpanded(test.testId)}
-                            >
-                              {expandedTests.has(test.testId) ? (
-                                <>
-                                  <ChevronUp className="mr-1 size-4" />
-                                  Hide
-                                </>
-                              ) : (
-                                <>
-                                  <ChevronDown className="mr-1 size-4" />
-                                  Details
-                                </>
-                              )}
-                            </Button>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-
-                    {/* Expanded Row for Failure Details */}
-                    {expandedTests.has(test.testId) && test.failureDetails && (
+                  return (
+                    <React.Fragment key={test.testId}>
                       <TableRow className="border-border">
-                        <TableCell colSpan={6} className="bg-muted/30">
-                          <div className="py-3 px-4 space-y-2">
-                            <h4 className="font-semibold text-sm">Failure Details:</h4>
-                            <div className="p-3 bg-background rounded-lg border border-border">
-                              <pre className="text-xs text-red-600 dark:text-red-400 whitespace-pre-wrap font-mono">
-                                {test.failureDetails}
-                              </pre>
-                            </div>
-                            {test.attempts > 0 && (
-                              <p className="text-xs text-muted-foreground">
-                                Attempts: {test.attempts}
-                              </p>
+                        <TableCell className="font-medium">
+                          {test.testNumber}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            {isLocked ? (
+                              // For failed-locked tests, show lock icon and unlock CTA
+                              <div className="flex items-center gap-2 text-muted-foreground">
+                                <Lock className="size-4 text-red-500 flex-shrink-0" />
+                                <span className="italic text-sm">
+                                  Test failed - unlock to see details ({test.unlockCost} pts)
+                                </span>
+                              </div>
+                            ) : isNotAttempted ? (
+                              // For not attempted tests, show as locked (run CLI to see description)
+                              <div className="flex items-center gap-2 text-muted-foreground">
+                                <Lock className="size-4 flex-shrink-0" />
+                                <span className="italic text-sm">
+                                  {test.description}
+                                </span>
+                              </div>
+                            ) : (
+                              // For passed or unlocked tests, show description normally
+                              <span className="line-clamp-2">{test.description}</span>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <TestStatusBadge status={test.status} />
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant="outline"
+                            className={getTestDifficultyColor(test.difficulty)}
+                          >
+                            {test.difficulty}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right font-semibold">
+                          {test.earnedPoints}/{test.points}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-2">
+                            {/* Unlock button for locked failed tests */}
+                            {isLocked && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleUnlockTest(test)}
+                              >
+                                <Lock className="mr-1 size-3" />
+                                Unlock ({test.unlockCost} pts)
+                              </Button>
+                            )}
+
+                            {/* Expand button for failed unlocked tests */}
+                            {canExpand(test) && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => toggleExpanded(test.testId)}
+                              >
+                                {expandedTests.has(test.testId) ? (
+                                  <>
+                                    <ChevronUp className="mr-1 size-4" />
+                                    Hide
+                                  </>
+                                ) : (
+                                  <>
+                                    <ChevronDown className="mr-1 size-4" />
+                                    Details
+                                  </>
+                                )}
+                              </Button>
                             )}
                           </div>
                         </TableCell>
                       </TableRow>
-                    )}
-                  </React.Fragment>
-                ))}
+
+                      {/* Expanded Row for Failure Details */}
+                      {expandedTests.has(test.testId) && test.failureDetails && (
+                        <TableRow className="border-border">
+                          <TableCell colSpan={6} className="bg-muted/30">
+                            <div className="py-3 px-4 space-y-2">
+                              <h4 className="font-semibold text-sm">Failure Details:</h4>
+                              <div className="p-3 bg-background rounded-lg border border-border">
+                                <pre className="text-xs text-red-600 dark:text-red-400 whitespace-pre-wrap font-mono">
+                                  {test.failureDetails}
+                                </pre>
+                              </div>
+                              {test.attempts > 0 && (
+                                <p className="text-xs text-muted-foreground">
+                                  Attempts: {test.attempts}
+                                </p>
+                              )}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
               </TableBody>
             </Table>
           </div>
@@ -227,6 +274,7 @@ export function TestCasesList({
             setUnlockDialogTest(null);
             onTestUnlocked?.();
           }}
+          currentBalance={chapter.userProgress?.totalScore ?? 0}
         />
       )}
     </>

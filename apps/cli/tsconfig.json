@@ -7,8 +7,12 @@
         "outDir": "dist",
         "composite": true,
         "rootDir": "src",
-        "module": "ESNext",
-        "moduleResolution": "node"
+        "module": "NodeNext",
+        "moduleResolution": "NodeNext",
+        "jsx": "react-jsx",
+        "jsxImportSource": "react",
+        "noUnusedLocals": false,
+        "noUnusedParameters": false
     },
     "include": ["src/**/*"]
 }

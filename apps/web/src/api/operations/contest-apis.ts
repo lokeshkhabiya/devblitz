@@ -194,7 +194,7 @@ export const submitChapterResults = async (
 export const getChapterTestFile = async (chapterUuid: string) => {
 	const response = await apiConnector(
 		"GET",
-		`/chapters/${chapterUuid}/test-file`,
+		`/api/contest/chapters/${chapterUuid}/test-file`,
 		null,
 		null,
 		null,
@@ -206,7 +206,7 @@ export const getChapterTestFile = async (chapterUuid: string) => {
 export const unlockTest = async (chapterUuid: string, testId: string) => {
 	const response = await apiConnector(
 		"POST",
-		`/chapters/${chapterUuid}/unlock-test/${testId}`,
+		`/api/contest/chapters/${chapterUuid}/unlock-test/${testId}`,
 		null,
 		null,
 		null,

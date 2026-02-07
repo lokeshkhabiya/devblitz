@@ -770,7 +770,7 @@ const joinContest = async (req: Request, res: Response) => {
             where: {
                 id: id as string,
                 status: "UPCOMING",
-                // startDate: { gte: new Date() },
+                // startDate: { gte: new Date() }, TODO: Uncomment this when we have a start date
             },
         });
 
@@ -1356,13 +1356,13 @@ const unlockTest = async (req: Request, res: Response) => {
             });
         }
 
-        // Check if contest is active
-        if (chapter.contest.status !== "ACTIVE") {
-            return res.status(400).json({
-                success: false,
-                message: "Contest is not active"
-            });
-        }
+        // TODO: Check if contest is active
+        // if (chapter.contest.status !== "ACTIVE") {
+        //     return res.status(400).json({
+        //         success: false,
+        //         message: "Contest is not active"
+        //     });
+        // }
 
         // 2. Find userContest to verify participation
         const userContest = await prisma.userContest.findUnique({
@@ -1489,11 +1489,14 @@ const unlockTest = async (req: Request, res: Response) => {
 const getChapter = async (req: Request, res: Response) => {
     try {
         const { uuid } = req.params;
+        const userId = req.user?.id;
 
         const chapter = await prisma.chapter.findUnique({
             where: { uuid: uuid as string },
             include: {
-                tests: true,
+                tests: {
+                    orderBy: { createdAt: 'asc' }
+                },
                 contest: {
                     select: {
                         id: true,
@@ -1511,16 +1514,99 @@ const getChapter = async (req: Request, res: Response) => {
             });
         }
 
-        return res.status(200).json({
-            success: true,
-            message: "Chapter fetched successfully",
-            data: chapter
+        // Get user's test results if logged in
+        let userTestResults: any[] = [];
+        let userProgress = null;
+
+        if (userId) {
+            const userContest = await prisma.userContest.findFirst({
+                where: {
+                    userId,
+                    contestId: chapter.contest.id
+                }
+            });
+
+            if (userContest) {
+                userTestResults = await prisma.testResult.findMany({
+                    where: {
+                        userContestId: userContest.id,
+                        testId: { in: chapter.tests.map(t => t.id) }
+                    }
+                });
+
+                // Calculate user progress for this chapter
+                const passedTests = userTestResults.filter(r => r.passed).length;
+                const earnedPoints = userTestResults
+                    .filter(r => r.passed)
+                    .reduce((sum, r) => {
+                        const test = chapter.tests.find(t => t.id === r.testId);
+                        return sum + (test?.points || 0);
+                    }, 0);
+                const maxPoints = chapter.tests.reduce((sum, t) => sum + t.points, 0);
+
+                userProgress = {
+                    passedTests,
+                    earnedPoints,
+                    maxPoints,
+                    totalScore: userContest.totalPoints
+                };
+            }
+        }
+
+        // Merge tests with user results
+        // For failed-locked tests, hide the description from the response
+        const testsWithResults = chapter.tests.map((test, index) => {
+            const userResult = userTestResults.find(r => r.testId === test.id);
+
+            let status: "not-attempted" | "passed" | "failed-locked" | "failed-unlocked" = "not-attempted";
+            let failureDetails = null;
+
+            if (userResult) {
+                if (userResult.passed) {
+                    status = "passed";
+                } else if (userResult.viewed) {
+                    status = "failed-unlocked";
+                    // Parse failure details
+                    try {
+                        failureDetails = userResult.failureDetails ? JSON.parse(userResult.failureDetails) : null;
+                    } catch {
+                        failureDetails = userResult.failureDetails;
+                    }
+                } else {
+                    status = "failed-locked";
+                }
+            }
+
+            // For failed-locked and not-attempted tests, don't send the description (locked by default)
+            const shouldHideDescription = status === "failed-locked" || status === "not-attempted";
+
+            return {
+                id: test.id,
+                chapterId: test.chapterId,
+                testNumber: index + 1,
+                // Hide description for locked tests - send placeholder instead
+                description: shouldHideDescription ? "[Run tests to see description]" : test.description,
+                points: test.points,
+                difficulty: test.difficulty,
+                isLockedOnFail: test.isLockedOnFail,
+                unlockCost: test.unlockCost,
+                // User-specific result data
+                status,
+                earnedPoints: userResult?.pointsEarned || 0,
+                attempts: userResult?.attempts || 0,
+                failureDetails,
+                viewed: userResult?.viewed || false
+            };
         });
 
         return res.status(200).json({
             success: true,
             message: "Chapter fetched successfully",
-            data: chapter
+            data: {
+                ...chapter,
+                tests: testsWithResults,
+                userProgress
+            }
         });
 
     } catch (error) {

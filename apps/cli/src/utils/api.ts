@@ -1,6 +1,5 @@
 import axios, { type AxiosInstance, AxiosError } from "axios";
 import { getAuthToken, getSessionCookie } from "./auth.js";
-import chalk from "chalk";
 
 const DEFAULT_BASE_URL =
     process.env.DEVBLITZ_API_URL || "http://localhost:8000";
@@ -38,9 +37,7 @@ export function getApiClient(): AxiosInstance {
             (error: AxiosError) => {
                 if (error.response?.status === 401) {
                     console.error(
-                        chalk.red(
-                            "\n❌ Authentication required. Please run: devblitz login"
-                        )
+                        "\n  Error: Authentication required. Please run: devblitz login"
                     );
                 }
                 return Promise.reject(error);

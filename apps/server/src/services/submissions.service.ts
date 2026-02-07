@@ -353,7 +353,9 @@ export class SubmissionService {
 			const chapters = contest.chapters.map((chapter, index) => {
 				const maxPoints = chapter.tests.reduce((sum, t) => sum + t.points, 0);
 				return {
+					id: chapter.id,
 					uuid: chapter.uuid,
+					name: chapter.name,
 					order: chapter.order,
 					totalTests: chapter.tests.length,
 					passedTests: 0,
@@ -361,6 +363,7 @@ export class SubmissionService {
 					maxPoints,
 					status: index === 0 ? "in-progress" : "locked" as const,
 					isUnlocked: index === 0,
+					minPassThreshold: chapter.minPassThreshold,
 					testFileStatus: chapter.testFileStatus || "NONE"
 				};
 			});
@@ -368,6 +371,7 @@ export class SubmissionService {
 			return {
 				contest: {
 					id: contest.id,
+					name: contest.name,
 					status: contest.status,
 				},
 				participant: {
@@ -399,12 +403,12 @@ export class SubmissionService {
 		const chapters = contest.chapters.map((chapter, index) => {
 			const chapterTests = chapter.tests;
 			const chapterTestIds = chapterTests.map(t => t.id);
-			
+
 			// Get test results for this chapter
 			const chapterTestResults = userContest.testResults.filter(
 				result => chapterTestIds.includes(result.testId)
 			);
-			
+
 			// Calculate passed tests and points
 			const passedTests = chapterTestResults.filter(r => r.passed).length;
 			const earnedPoints = chapterTestResults
@@ -414,11 +418,11 @@ export class SubmissionService {
 					return sum + (test?.points || 0);
 				}, 0);
 			const maxPoints = chapterTests.reduce((sum, t) => sum + t.points, 0);
-			
+
 			// Determine if chapter is unlocked
 			// Chapter 1 is always unlocked when contest starts
 			let isUnlocked = index === 0;
-			
+
 			if (index > 0) {
 				// Check if previous chapter meets minPassThreshold
 				const previousChapter = contest.chapters[index - 1];
@@ -428,20 +432,20 @@ export class SubmissionService {
 				);
 				const previousPassedTests = previousChapterResults.filter(r => r.passed).length;
 				const previousTotalTests = previousChapter?.tests?.length;
-				
+
 				if (previousTotalTests && previousTotalTests > 0) {
 					const passRate = (previousPassedTests / previousTotalTests) * 100;
 					isUnlocked = passRate >= previousChapter?.minPassThreshold;
 				}
 			}
-			
+
 			// Determine status
 			let status: "locked" | "in-progress" | "completed" = "locked";
 			if (isUnlocked) {
-				const passRate = chapterTests.length > 0 
-					? (passedTests / chapterTests.length) * 100 
+				const passRate = chapterTests.length > 0
+					? (passedTests / chapterTests.length) * 100
 					: 0;
-				
+
 				if (passRate >= chapter.minPassThreshold && passedTests === chapterTests.length) {
 					status = "completed";
 				} else if (passedTests > 0) {
@@ -450,9 +454,11 @@ export class SubmissionService {
 					status = "in-progress"; // Unlocked but not started
 				}
 			}
-			
+
 			return {
+				id: chapter.id,
 				uuid: chapter.uuid,
+				name: chapter.name,
 				order: chapter.order,
 				totalTests: chapterTests.length,
 				passedTests,
@@ -460,6 +466,7 @@ export class SubmissionService {
 				maxPoints,
 				status,
 				isUnlocked,
+				minPassThreshold: chapter.minPassThreshold,
 				testFileStatus: chapter.testFileStatus || "NONE"
 			};
 		});
@@ -467,6 +474,7 @@ export class SubmissionService {
 		return {
 			contest: {
 				id: contest.id,
+				name: contest.name,
 				status: contest.status,
 			},
 			participant: {

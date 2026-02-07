@@ -165,8 +165,9 @@ export interface ChapterDetail {
     passedTests: number;
     earnedPoints: number;
     maxPoints: number;
-    isUnlocked: boolean;
-  };
+    totalScore: number;
+    isUnlocked?: boolean;
+  } | null;
   contest?: {
     id: string;
     status: string;
@@ -177,11 +178,18 @@ export interface ChapterDetail {
 export interface TestInfo {
   id: string;
   chapterId: string;
+  testNumber: number;
   description: string;
   points: number;
   difficulty: TestDifficulty;
   isLockedOnFail: boolean;
   unlockCost: number;
+  // User-specific result data (when fetched with auth)
+  status?: "not-attempted" | "passed" | "failed-locked" | "failed-unlocked";
+  earnedPoints?: number;
+  attempts?: number;
+  failureDetails?: string | object | null;
+  viewed?: boolean;
 }
 
 export interface UnlockTestResponse {
