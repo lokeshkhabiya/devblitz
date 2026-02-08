@@ -5,7 +5,7 @@ import { isAuthenticated } from '../utils/auth.js';
 import { apiRequest } from '../utils/api.js';
 import { spacing, symbols } from '../utils/theme.js';
 import { join, dirname, resolve } from 'path';
-import { writeFileSync, mkdirSync, existsSync, readFileSync } from 'fs';
+import { writeFileSync, mkdirSync, existsSync, readFileSync, unlinkSync } from 'fs';
 import { execa } from 'execa';
 import { createHash } from 'crypto';
 import axios from 'axios';
@@ -61,6 +61,7 @@ export const Run: React.FC<RunProps> = ({ chapterUuid }) => {
 
   // Parse vitest JSON output
   const parseVitestJsonOutput = (output: string): TestResult => {
+    console.log('parseVitestJsonOutput', output);
     const result: TestResult = {
       passed: 0,
       failed: 0,
@@ -240,6 +241,8 @@ export const Run: React.FC<RunProps> = ({ chapterUuid }) => {
         return;
       }
 
+      let testFilePath: string | null = null;
+
       try {
         // Step 1: Fetch test file
         setStep('fetching');
@@ -271,6 +274,12 @@ export const Run: React.FC<RunProps> = ({ chapterUuid }) => {
           throw new Error(`Contest directory not found. Run 'devblitz init ${contestId}' again`);
         }
 
+        // Clean up any stale test files from previous runs
+        const testsDir = join(contestDir, 'tests');
+        if (existsSync(testsDir)) {
+          fsExtra.removeSync(testsDir);
+        }
+
         const fileResponse = await axios.get(downloadUrl, { responseType: 'text' });
         const testFileContent = fileResponse.data;
 
@@ -279,12 +288,9 @@ export const Run: React.FC<RunProps> = ({ chapterUuid }) => {
           throw new Error('Test file verification failed. Please try again.');
         }
 
-        const testsDir = join(contestDir, 'tests');
-        if (!existsSync(testsDir)) {
-          mkdirSync(testsDir, { recursive: true });
-        }
+        mkdirSync(testsDir, { recursive: true });
 
-        const testFilePath = join(testsDir, `chapter-${chapterUuid}.test.ts`);
+        testFilePath = join(testsDir, `chapter-${chapterUuid}.test.ts`);
         writeFileSync(testFilePath, testFileContent, 'utf-8');
 
         // Handle testkit
@@ -435,6 +441,17 @@ export const Run: React.FC<RunProps> = ({ chapterUuid }) => {
           setErrorMessage(err.message || 'Failed to run tests');
         }
         setStep('error');
+      } finally {
+        // Clean up test file after run (success or failure)
+        if (testFilePath) {
+          try {
+            if (existsSync(testFilePath)) {
+              unlinkSync(testFilePath);
+            }
+          } catch {
+            // Best-effort cleanup
+          }
+        }
       }
     };
 

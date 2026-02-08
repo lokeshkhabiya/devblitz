@@ -17,6 +17,7 @@ import {
 import { ArrowLeft, Menu, X } from "lucide-react";
 import Link from "next/link";
 import type { ParticipantStatus, ChapterDetail } from "@/types/participant";
+import { ContestEndTimer } from "@/components/participant/contest-end-timer";
 
 interface ChapterWorkspaceProps {
   contestId: string;
@@ -161,6 +162,13 @@ export default function ChapterWorkspace({
             Back to Contest
           </Button>
         </Link>
+        <div className="flex-1" />
+        {status?.contest?.endDate && (
+          <ContestEndTimer
+            endDate={status.contest.endDate}
+            contestId={contestId}
+          />
+        )}
       </div>
 
       {/* Single scrollable column: instructions on top, test cases below (no vertical resize) */}
@@ -225,6 +233,13 @@ export default function ChapterWorkspace({
             Back to Contest
           </Button>
         </Link>
+        <div className="flex-1" />
+        {status?.contest?.endDate && (
+          <ContestEndTimer
+            endDate={status.contest.endDate}
+            contestId={contestId}
+          />
+        )}
       </div>
 
       {/* Mobile Sidebar Overlay */}

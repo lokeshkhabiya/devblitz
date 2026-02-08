@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/table";
 import { Trophy, Medal, ChevronLeft, ChevronRight } from "lucide-react";
 import type { LeaderboardEntry } from "@/types/participant";
-import { formatPoints, formatSubmissionTime } from "@/lib/participant-utils";
+import { formatPoints } from "@/lib/participant-utils";
 
 interface LeaderboardTableProps {
   entries: LeaderboardEntry[];
@@ -118,13 +118,12 @@ export function LeaderboardTable({
                 <TableHead>Participant</TableHead>
                 <TableHead className="w-32 text-right">Points</TableHead>
                 <TableHead className="w-32 text-center">Chapters</TableHead>
-                <TableHead className="w-40 text-right">Last Updated</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {entries.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center py-8">
+                  <TableCell colSpan={4} className="text-center py-8">
                     <p className="text-sm text-muted-foreground">
                       No participants yet
                     </p>
@@ -138,18 +137,16 @@ export function LeaderboardTable({
                   >
                     <TableCell>{getRankDisplay(entry.rank)}</TableCell>
                     <TableCell>
-                      <div>
-                        <p className="font-medium">
-                          {entry.userName}
-                          {entry.isCurrentUser && (
-                            <Badge
-                              variant="outline"
-                              className="ml-2 bg-primary/10 text-primary border-primary/20"
-                            >
-                              You
-                            </Badge>
-                          )}
-                        </p>
+                      <div className="font-medium">
+                        {entry.userName}
+                        {entry.isCurrentUser && (
+                          <Badge
+                            variant="outline"
+                            className="ml-2 bg-primary/10 text-primary border-primary/20"
+                          >
+                            You
+                          </Badge>
+                        )}
                       </div>
                     </TableCell>
                     <TableCell className="text-right">
@@ -159,9 +156,6 @@ export function LeaderboardTable({
                     </TableCell>
                     <TableCell className="text-center">
                       <Badge variant="outline">{entry.chaptersCompleted}</Badge>
-                    </TableCell>
-                    <TableCell className="text-right text-sm text-muted-foreground">
-                      {formatSubmissionTime(entry.lastUpdated)}
                     </TableCell>
                   </TableRow>
                 ))

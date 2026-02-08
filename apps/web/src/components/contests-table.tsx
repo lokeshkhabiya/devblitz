@@ -28,7 +28,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { MoreHorizontal, Eye, Trash2, Send, RefreshCw } from "lucide-react";
+import { MoreHorizontal, Eye, Trash2, Send, RefreshCw, Radio } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { listContests, publishContest, deleteContest } from "@/api/operations/contest-apis";
@@ -65,6 +65,10 @@ function ContestRowActions({
 
 	const handleView = () => {
 		router.push(`/org/create/${contest.id}`);
+	};
+
+	const handleLive = () => {
+		router.push(`/org/dashboard/${contest.id}/live`);
 	};
 
 	const handlePublish = async () => {
@@ -107,6 +111,12 @@ function ContestRowActions({
 					<Eye className="mr-2" />
 					{contest.status === "DRAFT" ? "Edit" : "View"}
 				</DropdownMenuItem>
+				{contest.status === "ACTIVE" && (
+					<DropdownMenuItem onClick={handleLive}>
+						<Radio className="mr-2" />
+						Live View
+					</DropdownMenuItem>
+				)}
 				{contest.status === "DRAFT" && (
 					<DropdownMenuItem onClick={handlePublish}>
 						<Send className="mr-2" />

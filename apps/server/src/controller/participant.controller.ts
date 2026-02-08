@@ -8,19 +8,22 @@ const getParticipantStats = async (req: Request, res: Response) => {
         const { id: userId } = req.user;
         const { contestId } = req.query;
 
-        if (!contestId || typeof contestId !== "string") {
-            return res.status(400).json({
-                success: false,
-                message: "Contest ID is required"
+        // If contestId provided, return per-contest stats
+        if (contestId && typeof contestId === "string") {
+            const participantStatus = await submissionService.getParticipantStatus(userId, contestId);
+            return res.status(200).json({
+                success: true,
+                message: "Participant stats retrieved successfully",
+                data: participantStatus
             });
         }
 
-        const participantStatus = await submissionService.getParticipantStatus(userId, contestId);
-
+        // No contestId: return global dashboard stats across all contests
+        const globalStats = await submissionService.getGlobalDashboardStats(userId);
         return res.status(200).json({
             success: true,
-            message: "Participant stats retrieved successfully",
-            data: participantStatus
+            message: "Global participant stats retrieved successfully",
+            data: globalStats
         });
     } catch (error) {
         console.error("Error while getting participant stats:", error);
@@ -35,42 +38,53 @@ const getRecentSubmissions = async (req: Request, res: Response) => {
     try {
         const { id: userId } = req.user;
         const { contestId, limit } = req.query;
-
-        if (!contestId || typeof contestId !== "string") {
-            return res.status(400).json({
-                success: false,
-                message: "Contest ID is required"
-            });
-        }
-
-        const userContest = await prisma.userContest.findUnique({
-            where: {
-                userId_contestId: {
-                    userId,
-                    contestId
-                }
-            }
-        });
-
-        if (!userContest) {
-            return res.status(404).json({
-                success: false,
-                message: "User is not enrolled in this contest"
-            });
-        }
-
         const submissionLimit = limit ? parseInt(limit as string, 10) : 5;
-        const recentSubmissions = await submissionService.getRecentSubmissions(
-            userContest.id,
+
+        // If contestId provided, return per-contest submissions
+        if (contestId && typeof contestId === "string") {
+            const userContest = await prisma.userContest.findUnique({
+                where: {
+                    userId_contestId: {
+                        userId,
+                        contestId
+                    }
+                }
+            });
+
+            if (!userContest) {
+                return res.status(404).json({
+                    success: false,
+                    message: "User is not enrolled in this contest"
+                });
+            }
+
+            const recentSubmissions = await submissionService.getRecentSubmissions(
+                userContest.id,
+                submissionLimit
+            );
+
+            return res.status(200).json({
+                success: true,
+                message: "Recent submissions retrieved successfully",
+                data: {
+                    submissions: recentSubmissions,
+                    total: recentSubmissions.length
+                }
+            });
+        }
+
+        // No contestId: return global recent submissions across all contests
+        const globalSubmissions = await submissionService.getGlobalRecentSubmissions(
+            userId,
             submissionLimit
         );
 
         return res.status(200).json({
             success: true,
-            message: "Recent submissions retrieved successfully",
+            message: "Global recent submissions retrieved successfully",
             data: {
-                submissions: recentSubmissions,
-                total: recentSubmissions.length
+                submissions: globalSubmissions,
+                total: globalSubmissions.length
             }
         });
     } catch (error) {
@@ -85,25 +99,45 @@ const getRecentSubmissions = async (req: Request, res: Response) => {
 const getLeaderboardPreview = async (req: Request, res: Response) => {
     try {
         const { id: userId } = req.user;
-        const { contestId, limit, offset } = req.query;
+        let { contestId, limit, offset } = req.query;
 
+        // If no contestId, find user's first active/joined contest
         if (!contestId || typeof contestId !== "string") {
-            return res.status(400).json({
-                success: false,
-                message: "Contest ID is required"
+            const firstContest = await prisma.userContest.findFirst({
+                where: { userId },
+                include: {
+                    contest: {
+                        select: { id: true, status: true }
+                    }
+                },
+                orderBy: { createdAt: "desc" }
             });
+
+            if (!firstContest) {
+                return res.status(200).json({
+                    success: true,
+                    message: "No contests joined yet",
+                    data: {
+                        entries: [],
+                        totalCount: 0,
+                        currentUser: { userId, rank: 0, score: 0 }
+                    }
+                });
+            }
+
+            contestId = firstContest.contestId;
         }
 
         const leaderboardLimit = limit ? parseInt(limit as string, 10) : 10;
         const leaderboardOffset = offset ? parseInt(offset as string, 10) : 0;
 
-        const leaderboard = await leaderboardService.getLeaderboard(contestId, {
+        const leaderboard = await leaderboardService.getLeaderboard(contestId as string, {
             limit: leaderboardLimit,
             offset: leaderboardOffset
         });
 
-        const userRank = await leaderboardService.getUserRank(userId, contestId);
-        const userScore = await leaderboardService.getUserScore(userId, contestId);
+        const userRank = await leaderboardService.getUserRank(userId, contestId as string);
+        const userScore = await leaderboardService.getUserScore(userId, contestId as string);
 
         return res.status(200).json({
             success: true,

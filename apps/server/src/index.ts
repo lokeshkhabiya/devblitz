@@ -2,7 +2,9 @@ import { auth } from "@devblitz-v1/auth";
 import { env } from "@devblitz-v1/env/server";
 import { toNodeHandler } from "better-auth/node";
 import contestRoutes from "./routes/contest.routes";
+import participantRoutes from "./routes/participant.routes";
 import { testGenerationQueue } from "./queue/test-generation.queue";
+import { startContestStatusScheduler } from "./scheduler/contest-status.scheduler";
 import cors from "cors";
 import express from "express";
 
@@ -35,7 +37,9 @@ app.get("/api/health/queue", async (_req, res) => {
 });
 
 app.use("/api/contest", contestRoutes);
+app.use("/api/participant", participantRoutes);
 
 app.listen(8000, () => {
     console.log("Server is running on http://localhost:8000");
+    startContestStatusScheduler();
 });

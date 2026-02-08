@@ -81,23 +81,68 @@ export class LeaderboardService {
 			});
 		}
 
-		// Fetch user details from database
+		// Fetch user details and contest chapters in parallel
 		const userIds = leaderboard.map(entry => entry.userId);
-		const users = await prisma.user.findMany({
-			where: { id: { in: userIds as string[] } },
-			select: {
-				id: true,
-				email: true,
-				name: true
-			}
-		});
+		const [users, contestWithChapters, userContests] = await Promise.all([
+			prisma.user.findMany({
+				where: { id: { in: userIds as string[] } },
+				select: { id: true, email: true, name: true }
+			}),
+			prisma.contest.findUnique({
+				where: { id: contestId },
+				select: {
+					chapters: {
+						select: {
+							id: true,
+							tests: { select: { id: true } }
+						}
+					}
+				}
+			}),
+			prisma.userContest.findMany({
+				where: { contestId, userId: { in: userIds as string[] } },
+				select: {
+					userId: true,
+					testResults: {
+						where: { passed: true },
+						select: { testId: true, test: { select: { chapterId: true } } }
+					}
+				}
+			})
+		]);
 
-		// Merge user details with leaderboard
+		// Build chapterId -> required test count
+		const chapterTestCounts = new Map<string, number>();
+		if (contestWithChapters?.chapters) {
+			for (const ch of contestWithChapters.chapters) {
+				chapterTestCounts.set(ch.id, ch.tests.length);
+			}
+		}
+
+		// Per user: count chapters where all tests in that chapter are passed
+		const chaptersCompletedByUser = new Map<string, number>();
+		for (const uc of userContests) {
+			const passedByChapter = new Map<string, number>();
+			for (const tr of uc.testResults) {
+				const cid = tr.test?.chapterId;
+				if (!cid) continue;
+				passedByChapter.set(cid, (passedByChapter.get(cid) ?? 0) + 1);
+			}
+			let completed = 0;
+			for (const [chapterId, required] of chapterTestCounts) {
+				if ((passedByChapter.get(chapterId) ?? 0) === required) completed++;
+			}
+			chaptersCompletedByUser.set(uc.userId, completed);
+		}
+
+		// Merge user details and chaptersCompleted with leaderboard
 		const enrichedLeaderboard = leaderboard.map(entry => {
 			const user = users.find(u => u.id === entry.userId);
+			const chaptersCompleted = chaptersCompletedByUser.get(entry.userId) ?? 0;
 			return {
 				rank: entry.rank,
 				score: entry.score,
+				chaptersCompleted,
 				user: user ? {
 					id: user.id,
 					name: user.name,

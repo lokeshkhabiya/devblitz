@@ -373,6 +373,10 @@ export class SubmissionService {
 					id: contest.id,
 					name: contest.name,
 					status: contest.status,
+					startDate: contest.startDate,
+					endDate: contest.endDate,
+					isTimed: contest.isTimed,
+					rulesJson: contest.rulesJson,
 				},
 				participant: {
 					totalScore: 0,
@@ -476,6 +480,10 @@ export class SubmissionService {
 				id: contest.id,
 				name: contest.name,
 				status: contest.status,
+				startDate: contest.startDate,
+				endDate: contest.endDate,
+				isTimed: contest.isTimed,
+				rulesJson: contest.rulesJson,
 			},
 			participant: {
 				totalScore: userContest.totalPoints,
@@ -536,6 +544,120 @@ export class SubmissionService {
 				passed: sub.passed,
 				total: sub.total,
 				submittedAt: sub.submittedAt.toISOString()
+			}));
+	}
+
+	async getGlobalDashboardStats(userId: string) {
+		const userContests = await prisma.userContest.findMany({
+			where: { userId },
+			include: {
+				contest: {
+					include: {
+						chapters: {
+							include: { tests: true }
+						}
+					}
+				},
+				testResults: true
+			}
+		});
+
+		let totalPoints = 0;
+		let chaptersCompleted = 0;
+		let totalChapters = 0;
+		let bestRank = 0;
+
+		for (const uc of userContests) {
+			totalPoints += uc.totalPoints;
+			totalChapters += uc.contest.chapters.length;
+
+			// Count completed chapters
+			for (const chapter of uc.contest.chapters) {
+				const chapterTestIds = chapter.tests.map(t => t.id);
+				if (chapterTestIds.length === 0) continue;
+				const allPassed = chapterTestIds.every(testId =>
+					uc.testResults.some(r => r.testId === testId && r.passed)
+				);
+				if (allPassed) chaptersCompleted++;
+			}
+
+			// Get rank for this contest
+			const rank = await leaderboardService.getUserRank(userId, uc.contestId);
+			if (rank > 0 && (bestRank === 0 || rank < bestRank)) {
+				bestRank = rank;
+			}
+		}
+
+		return {
+			totalPoints,
+			rank: bestRank,
+			bestRank,
+			contestsJoined: userContests.length,
+			chaptersCompleted,
+			totalChapters,
+		};
+	}
+
+	async getGlobalRecentSubmissions(userId: string, limit: number = 5) {
+		const testResults = await prisma.testResult.findMany({
+			where: {
+				userContest: { userId }
+			},
+			include: {
+				test: {
+					include: {
+						chapter: {
+							include: {
+								contest: {
+									select: { id: true, name: true }
+								}
+							}
+						}
+					}
+				}
+			},
+			orderBy: { timestamp: 'desc' },
+			take: limit * 10
+		});
+
+		// Group by chapter + timestamp
+		const submissionMap = new Map<string, any>();
+
+		for (const result of testResults) {
+			const chapter = result.test.chapter;
+			const contest = chapter.contest;
+			const key = `${chapter.id}-${result.timestamp.getTime()}`;
+
+			if (!submissionMap.has(key)) {
+				submissionMap.set(key, {
+					id: result.id,
+					contestId: contest.id,
+					contestName: contest.name,
+					chapterId: chapter.id,
+					chapterName: chapter.name,
+					chapterUuid: chapter.uuid,
+					score: 0,
+					maxScore: 0,
+					passedTests: 0,
+					totalTests: 0,
+					submittedAt: result.timestamp.toISOString(),
+				});
+			}
+
+			const sub = submissionMap.get(key)!;
+			sub.totalTests++;
+			sub.maxScore += result.test.points;
+			if (result.passed) {
+				sub.passedTests++;
+				sub.score += result.test.points;
+			}
+		}
+
+		return Array.from(submissionMap.values())
+			.slice(0, limit)
+			.map(sub => ({
+				...sub,
+				percentage: sub.maxScore > 0 ? Math.round((sub.score / sub.maxScore) * 100) : 0,
 			}));
 	}
 

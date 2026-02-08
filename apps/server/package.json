@@ -30,6 +30,7 @@
     "express": "^5.1.0",
     "ioredis": "^5.9.1",
     "multer": "^2.0.2",
+    "node-cron": "^3.0.3",
     "pdf-parse": "^2.4.5",
     "zod": "catalog:"
   },
@@ -38,6 +39,7 @@
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.1",
     "@types/node": "^22.13.14",
+    "@types/node-cron": "^3.0.11",
     "tsdown": "^0.16.5",
     "tsx": "^4.19.2",
     "typescript": "catalog:"

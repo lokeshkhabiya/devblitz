@@ -6,6 +6,7 @@ import { parsePRDDocument, scrape } from "@/services/scrape.service";
 import submissionService from "@/services/submissions.service";
 import { serializeChapterDescription } from "@/utils/description";
 import { createContestSchema, submitChapterResultsSchema, updateContestSchema } from "@/utils/types";
+import { ensureContestStatusCurrent } from "@/utils/contest-status";
 import prisma from "@devblitz-v1/db";
 import type { Request, Response } from "express";
 
@@ -235,12 +236,15 @@ const getContest = async (req: Request, res: Response) => {
                 });
             }
 
+            // Lazy-evaluate contest status based on current time
+            const currentStatus = await ensureContestStatusCurrent(contest);
+
             // Transform data to include isJoined and userProgress
             const transformedContest = {
                 id: contest.id,
                 name: contest.name,
                 description: contest.description,
-                status: contest.status,
+                status: currentStatus,
                 startDate: contest.startDate,
                 endDate: contest.endDate,
                 isTimed: contest.isTimed,
@@ -769,8 +773,7 @@ const joinContest = async (req: Request, res: Response) => {
         const contest = await prisma.contest.findFirst({
             where: {
                 id: id as string,
-                status: "UPCOMING",
-                // startDate: { gte: new Date() }, TODO: Uncomment this when we have a start date
+                status: { in: ["UPCOMING", "ACTIVE"] },
             },
         });
 
@@ -874,7 +877,7 @@ const getChapterTestFile = async (req: Request, res: Response) => {
 
         const { url, expiresIn } = await presignDownload({
             key: chapter.testFileS3Key,
-            expiresIn: 3600,
+            expiresIn: 300,
             responseContentType: "text/typescript",
             responseContentDisposition: `attachment; filename=chapter-${chapter.uuid}-tests.test.ts`
         });
@@ -1151,7 +1154,11 @@ const getLeaderboard = async (req: Request, res: Response) => {
     try {
         const { id: contest_id } = req.params;
         const limit = parseInt(req.query.limit as string) || 100;
-        const offset = parseInt(req.query.offset as string) || 0;
+        const page = parseInt(req.query.page as string) || 1;
+        const offset =
+            typeof req.query.offset !== "undefined"
+                ? parseInt(req.query.offset as string) || 0
+                : (page - 1) * limit;
 
         const leaderboard = await leaderboardService.getLeaderboard(contest_id as string, { limit, offset });
 
@@ -1292,6 +1299,11 @@ const getContestList = async (req: Request, res: Response) => {
                 },
                 orderBy
             });
+
+            // Lazy-evaluate contest statuses based on current time
+            for (const contest of contests) {
+                await ensureContestStatusCurrent(contest);
+            }
 
             // Transform data to include isJoined and userProgress
             let transformedContests = contests.map(contest => ({
@@ -1462,8 +1474,8 @@ const unlockTest = async (req: Request, res: Response) => {
 
         // 8. Update leaderboard
         await leaderboardService.updateUserScore(
-            chapter.contest.id,
             userId,
+            chapter.contest.id,
             updatedUserContest.totalPoints
         );
 
@@ -1618,6 +1630,202 @@ const getChapter = async (req: Request, res: Response) => {
     }
 }
 
+const getLiveContestStats = async (req: Request, res: Response) => {
+    try {
+        const { id } = req.params;
+        const { id: organizer_id } = req.user;
+
+        const contest = await prisma.contest.findUnique({
+            where: { id: id as string, organizerId: organizer_id },
+            include: {
+                chapters: {
+                    include: {
+                        tests: {
+                            include: {
+                                testResults: true
+                            }
+                        }
+                    },
+                    orderBy: { order: "asc" }
+                },
+                userContests: {
+                    include: {
+                        user: { select: { id: true, name: true, email: true } },
+                        testResults: {
+                            orderBy: { timestamp: "desc" },
+                            take: 20
+                        }
+                    },
+                    orderBy: { updatedAt: "desc" }
+                }
+            }
+        });
+
+        if (!contest) {
+            return res.status(404).json({
+                success: false,
+                message: "Contest not found"
+            });
+        }
+
+        const fiveMinAgo = new Date(Date.now() - 5 * 60 * 1000);
+        const activeParticipants = contest.userContests.filter(
+            uc => uc.updatedAt >= fiveMinAgo
+        ).length;
+
+        const totalSubmissions = contest.userContests.reduce(
+            (sum, uc) => sum + uc.testResults.length, 0
+        );
+
+        const avgScore = contest.userContests.length > 0
+            ? Math.round(
+                contest.userContests.reduce((s, uc) => s + uc.totalPoints, 0) /
+                contest.userContests.length
+              )
+            : 0;
+
+        const chapterStats = contest.chapters.map(chapter => {
+            const totalParticipants = contest.userContests.length;
+            const completedBy = contest.userContests.filter(uc => {
+                const chapterTestIds = chapter.tests.map(t => t.id);
+                if (chapterTestIds.length === 0) return false;
+                return chapterTestIds.every(testId =>
+                    uc.testResults.some(r => r.testId === testId && r.passed)
+                );
+            }).length;
+
+            return {
+                name: chapter.name,
+                order: chapter.order,
+                totalTests: chapter.tests.length,
+                completedBy,
+                completionRate: totalParticipants > 0
+                    ? Math.round((completedBy / totalParticipants) * 100)
+                    : 0
+            };
+        });
+
+        const recentActivity = contest.userContests
+            .flatMap(uc =>
+                uc.testResults.map(tr => ({
+                    userId: uc.user.id,
+                    userName: uc.user.name,
+                    timestamp: tr.timestamp,
+                    passed: tr.passed,
+                    testId: tr.testId
+                }))
+            )
+            .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())
+            .slice(0, 20);
+
+        const leaderboard = await leaderboardService.getLeaderboard(id as string, { limit: 10 });
+
+        return res.status(200).json({
+            success: true,
+            data: {
+                contest: {
+                    id: contest.id,
+                    name: contest.name,
+                    status: contest.status,
+                    startDate: contest.startDate,
+                    endDate: contest.endDate,
+                },
+                liveStats: {
+                    totalParticipants: contest.userContests.length,
+                    activeParticipants,
+                    totalSubmissions,
+                    averageScore: avgScore
+                },
+                chapterStats,
+                recentActivity,
+                leaderboard: leaderboard.leaderboard
+            }
+        });
+    } catch (error) {
+        console.error("Error while getting live contest stats:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    }
+};
+
+const getOrganizerDashboardStats = async (req: Request, res: Response) => {
+    try {
+        const { id: organizerId } = req.user;
+
+        const contests = await prisma.contest.findMany({
+            where: { organizerId },
+            include: {
+                _count: { select: { chapters: true, userContests: true } },
+                chapters: {
+                    include: { _count: { select: { tests: true } } }
+                }
+            }
+        });
+
+        const totalContests = contests.length;
+        const totalParticipants = contests.reduce((s, c) => s + c._count.userContests, 0);
+        const totalChapters = contests.reduce((s, c) => s + c._count.chapters, 0);
+        const totalTests = contests.reduce(
+            (s, c) => s + c.chapters.reduce((cs, ch) => cs + ch._count.tests, 0),
+            0
+        );
+
+        const activeContests = contests.filter(c => c.status === "ACTIVE").length;
+
+        return res.status(200).json({
+            success: true,
+            data: {
+                totalContests,
+                totalParticipants,
+                totalChapters,
+                totalTests,
+                activeContests
+            }
+        });
+    } catch (error) {
+        console.error("Error while getting organizer dashboard stats:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    }
+};
+
+const syncLeaderboard = async (req: Request, res: Response) => {
+    try {
+        const { id: contestId } = req.params;
+        const { id: organizerId } = req.user;
+
+        // Verify contest belongs to organizer
+        const contest = await prisma.contest.findUnique({
+            where: { id: contestId, organizerId }
+        });
+
+        if (!contest) {
+            return res.status(404).json({
+                success: false,
+                message: "Contest not found or you don't have permission"
+            });
+        }
+
+        const result = await leaderboardService.syncLeaderboard(contestId);
+
+        return res.status(200).json({
+            success: true,
+            message: "Leaderboard synced successfully",
+            data: result
+        });
+    } catch (error) {
+        console.error("Error syncing leaderboard:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    }
+};
+
 export const contestController = {
     createContest,
     getContest,
@@ -1634,5 +1842,8 @@ export const contestController = {
     getLeaderboard,
     getContestList,
     unlockTest,
-    getChapter
+    getChapter,
+    getLiveContestStats,
+    getOrganizerDashboardStats,
+    syncLeaderboard,
 };
