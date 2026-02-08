@@ -51,15 +51,12 @@ importers:
 
   apps/cli:
     dependencies:
-      '@devblitz-v1/env':
-        specifier: workspace:*
-        version: link:../../packages/env
       '@inkjs/ui':
         specifier: ^2.0.0
         version: 2.0.0(ink@5.2.1(@types/react@18.3.27)(react@18.3.1))
       '@lokeshhh/testkit':
-        specifier: workspace:*
-        version: link:../testkit
+        specifier: ^1.0.0
+        version: 1.0.0
       axios:
         specifier: ^1.7.0
         version: 1.13.2
@@ -1553,6 +1550,9 @@ packages:
 
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
+
+  '@lokeshhh/testkit@1.0.0':
+    resolution: {integrity: sha512-UGIaNAbPrp4iMaJCgt6zcwEhp6LB3HAUMLk3nHiWKbjqFnmOU9eiqc3Qc9Vk8LSuWskx9INV8+CLA4jUyWk2UQ==}
 
   '@mendable/firecrawl-js@4.11.0':
     resolution: {integrity: sha512-Gx1yZeqWLJbJEq0aMOIxef+p3i5eL1EKtG75H6nkiTKOz+gu9+qSgXq4lIFkHY0ibOPI5QpVD/7WEfR//MQrNQ==}
@@ -7388,6 +7388,8 @@ snapshots:
     dependencies:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.5.5
+
+  '@lokeshhh/testkit@1.0.0': {}
 
   '@mendable/firecrawl-js@4.11.0':
     dependencies:
