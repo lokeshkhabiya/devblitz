@@ -1,6 +1,6 @@
 {
   "name": "@lokeshhh/devblitz-cli",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "CLI tool for the DevBlitz dev contest hosting platform",
   "author": "Lokesh",
   "license": "MIT",
@@ -19,8 +19,7 @@
     "test": "jest"
   },
   "dependencies": {
-    "@devblitz-v1/env": "workspace:*",
-    "@lokeshhh/testkit": "workspace:*",
+    "@lokeshhh/testkit": "^1.0.0",
     "@inkjs/ui": "^2.0.0",
     "axios": "^1.7.0",
     "commander": "^12.1.0",
