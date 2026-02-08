@@ -298,10 +298,10 @@ export const Run: React.FC<RunProps> = ({ chapterUuid }) => {
         if (existsSync(packageJsonPath)) {
           const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf-8'));
           const hasTestkit =
-            packageJson.dependencies?.['@devblitz/testkit'] ||
-            packageJson.devDependencies?.['@devblitz/testkit'];
+            packageJson.dependencies?.['@lokeshhh/testkit'] ||
+            packageJson.devDependencies?.['@lokeshhh/testkit'];
 
-          if (!hasTestkit && testFileContent.includes('@devblitz/testkit')) {
+          if (!hasTestkit && testFileContent.includes('@lokeshhh/testkit')) {
             let testkitSourceDir: string | null = null;
 
             const envTestkitPath = process.env.DEVBLITZ_TESTKIT_PATH;
@@ -316,7 +316,7 @@ export const Run: React.FC<RunProps> = ({ chapterUuid }) => {
               const cliSrcDir = dirname(cliCommandsDir);
               const cliPackageDir = dirname(dirname(cliSrcDir));
 
-              const cliNodeModulesTestkit = join(cliPackageDir, 'node_modules', '@devblitz', 'testkit');
+              const cliNodeModulesTestkit = join(cliPackageDir, 'node_modules', '@lokeshhh', 'testkit');
               if (existsSync(cliNodeModulesTestkit)) {
                 testkitSourceDir = cliNodeModulesTestkit;
               } else {
@@ -344,7 +344,7 @@ export const Run: React.FC<RunProps> = ({ chapterUuid }) => {
             }
 
             if (testkitSourceDir && existsSync(testkitSourceDir)) {
-              const testkitDestDir = join(contestDir, 'node_modules', '@devblitz', 'testkit');
+              const testkitDestDir = join(contestDir, 'node_modules', '@lokeshhh', 'testkit');
               mkdirSync(testkitDestDir, { recursive: true });
 
               const testkitPackageJson = JSON.parse(readFileSync(join(testkitSourceDir, 'package.json'), 'utf-8'));

@@ -1,4 +1,4 @@
-# Deploying @devblitz-v1/cli
+# Deploying @lokeshhh/devblitz-cli
 
 The CLI is a Node.js tool that runs as `devblitz`. You can ship it in three main ways.
 
@@ -10,15 +10,15 @@ From the **monorepo root**:
 
 ```bash
 pnpm install
-pnpm --filter @devblitz-v1/cli build
+pnpm --filter @lokeshhh/devblitz-cli build
 ```
 
-This builds the CLI and its workspace dependencies (`@devblitz-v1/env`, `@devblitz/testkit`). Run it with:
+This builds the CLI and its workspace dependencies (`@devblitz-v1/env`, `@lokeshhh/testkit`). Run it with:
 
 ```bash
 node apps/cli/bin/run
 # or
-pnpm --filter @devblitz-v1/cli start
+pnpm --filter @lokeshhh/devblitz-cli start
 ```
 
 ---
@@ -28,14 +28,14 @@ pnpm --filter @devblitz-v1/cli start
 Users can then install globally:
 
 ```bash
-npm install -g @devblitz-v1/cli
+npm install -g @lokeshhh/devblitz-cli
 # or
-pnpm add -g @devblitz-v1/cli
+pnpm add -g @lokeshhh/devblitz-cli
 ```
 
 ### Steps
 
-1. **Publish `@devblitz/testkit` first** (the CLI uses it when the contest project doesn’t have it):
+1. **Publish `@lokeshhh/testkit` first** (the CLI uses it when the contest project doesn’t have it):
 
    ```bash
    cd apps/testkit
@@ -44,13 +44,13 @@ pnpm add -g @devblitz-v1/cli
    ```
 
 2. **Publish the CLI**  
-   In `apps/cli/package.json`, point `@devblitz/testkit` to the published version (e.g. `"@devblitz/testkit": "^1.0.0"`) instead of `workspace:*` for the publish. You can keep `workspace:*` in the repo and use a small script or `pnpm publish --pack-dir` to replace it when publishing.
+   In `apps/cli/package.json`, point `@lokeshhh/testkit` to the published version (e.g. `"@lokeshhh/testkit": "^1.0.0"`) instead of `workspace:*` for the publish. You can keep `workspace:*` in the repo and use a small script or `pnpm publish --pack-dir` to replace it when publishing.
 
 3. **Build and publish from repo root**:
 
    ```bash
-   pnpm --filter @devblitz/testkit build
-   pnpm --filter @devblitz-v1/cli build
+   pnpm --filter @lokeshhh/testkit build
+   pnpm --filter @lokeshhh/devblitz-cli build
    cd apps/cli
    pnpm publish --access public
    ```
@@ -70,14 +70,14 @@ For teams that don’t use npm:
 2. **Pack the CLI** (from repo root):
 
    ```bash
-   pnpm --filter @devblitz-v1/cli build
+   pnpm --filter @lokeshhh/devblitz-cli build
    cd apps/cli && pnpm pack
    ```
 
-   This creates `devblitz-v1-cli-1.0.0.tgz`. Upload it to a GitHub Release so users can install with:
+   This creates `lokeshhh-devblitz-cli-1.0.0.tgz`. Upload it to a GitHub Release so users can install with:
 
    ```bash
-   npm install -g ./devblitz-v1-cli-1.0.0.tgz
+   npm install -g ./lokeshhh-devblitz-cli-1.0.0.tgz
    ```
 
 3. **Optional: standalone binary**  
@@ -89,6 +89,6 @@ For teams that don’t use npm:
 
 | Method              | Command / use case |
 |---------------------|--------------------|
-| Local / CI          | `pnpm --filter @devblitz-v1/cli build` then `node apps/cli/bin/run` |
-| Public install      | Publish `@devblitz/testkit`, then `@devblitz-v1/cli` to npm; users run `npm i -g @devblitz-v1/cli` |
+| Local / CI          | `pnpm --filter @lokeshhh/devblitz-cli build` then `node apps/cli/bin/run` |
+| Public install      | Publish `@lokeshhh/testkit`, then `@lokeshhh/devblitz-cli` to npm; users run `npm i -g @lokeshhh/devblitz-cli` |
 | Tarball / Releases  | `pnpm pack` in `apps/cli`, attach `.tgz` to a GitHub Release |

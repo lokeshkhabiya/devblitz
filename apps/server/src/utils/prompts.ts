@@ -95,13 +95,13 @@ You MUST follow these constraints:
 - Use ESM imports.
 - Use Vitest for testing: import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from "vitest".
 - Only import from:
-  - "@devblitz/testkit" (a helper library provided by the platform)
+  - "@lokeshhh/testkit" (a helper library provided by the platform)
   - standard Node built-ins that are explicitly allowed by the instructions
 - DO NOT import from "child_process" or run arbitrary shell commands directly.
-- DO NOT access the network except via helpers provided by "@devblitz/testkit".
+- DO NOT access the network except via helpers provided by "@lokeshhh/testkit".
 - Each test file MUST be self-contained and executable by Vitest.
 
-The "@devblitz/testkit" module provides:
+The "@lokeshhh/testkit" module provides:
 - httpRequest(options: { method: string; url: string; headers?: Record<string,string>; body?: any }): Promise<{ status: number; headers: Record<string,string>; body: any }>
 
 Note: fileExists, readText, runCommand, and getProjectRoot are available but should NOT be used for verifying implementation details. Only use httpRequest for all tests.
@@ -174,7 +174,7 @@ For each chapter, you are given:
 For EACH chapter in the batch you MUST output:
 - chapterUuid: the same UUID you received
 - fileContent: a COMPLETE Vitest test file as a TypeScript module (ESM)
-- Use "vitest" and "@devblitz/testkit" imports as described above.
+- Use "vitest" and "@lokeshhh/testkit" imports as described above.
 - Include a top-level describe() block named after the chapter.
 - Include exactly one it() block per provided test in tests[], matching the description.
 

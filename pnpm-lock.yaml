@@ -54,12 +54,12 @@ importers:
       '@devblitz-v1/env':
         specifier: workspace:*
         version: link:../../packages/env
-      '@devblitz/testkit':
-        specifier: workspace:*
-        version: link:../testkit
       '@inkjs/ui':
         specifier: ^2.0.0
         version: 2.0.0(ink@5.2.1(@types/react@18.3.27)(react@18.3.1))
+      '@lokeshhh/testkit':
+        specifier: workspace:*
+        version: link:../testkit
       axios:
         specifier: ^1.7.0
         version: 1.13.2

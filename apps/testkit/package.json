@@ -1,5 +1,5 @@
 {
-  "name": "@devblitz/testkit",
+  "name": "@lokeshhh/testkit",
   "version": "1.0.0",
   "type": "module",
   "main": "./dist/index.js",
