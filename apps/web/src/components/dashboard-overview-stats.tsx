@@ -56,11 +56,11 @@ const DashboardOverviewStats = ({ stats: customStats }: DashboardOverviewStatsPr
       {displayStats.map((stat) => (
         <div
           key={stat.title}
-          className="rounded-2xl border bg-white border-border dark:bg-[#121212] dark:border-zinc-800 p-5 shadow-md flex flex-col gap-2 min-w-0"
+          className="rounded-none border bg-white border-border dark:bg-[#121212] dark:border-zinc-800 p-5 shadow-md flex flex-col gap-2 min-w-0"
         >
           <div className="flex flex-row justify-between items-center mb-2">
             <span className="text-xs text-muted-foreground dark:text-zinc-400 tracking-wide font-medium">{stat.title}</span>
-            <div className="flex flex-row items-center gap-1 rounded-full bg-muted dark:bg-zinc-800 p-1">
+            <div className="flex flex-row items-center gap-1 rounded-none bg-muted dark:bg-zinc-800 p-1">
               <span
                 className={`text-xs font-semibold ${
                   stat.change.startsWith('+')

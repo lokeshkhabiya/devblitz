@@ -1302,7 +1302,7 @@ const getContestList = async (req: Request, res: Response) => {
 
             // Lazy-evaluate contest statuses based on current time
             for (const contest of contests) {
-                await ensureContestStatusCurrent(contest);
+                await ensureContestStatusCurrent(contest as any);
             }
 
             // Transform data to include isJoined and userProgress
@@ -1800,7 +1800,7 @@ const syncLeaderboard = async (req: Request, res: Response) => {
 
         // Verify contest belongs to organizer
         const contest = await prisma.contest.findUnique({
-            where: { id: contestId, organizerId }
+            where: { id: contestId as string, organizerId }
         });
 
         if (!contest) {
@@ -1810,7 +1810,7 @@ const syncLeaderboard = async (req: Request, res: Response) => {
             });
         }
 
-        const result = await leaderboardService.syncLeaderboard(contestId);
+        const result = await leaderboardService.syncLeaderboard(contestId as string);
 
         return res.status(200).json({
             success: true,

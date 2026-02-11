@@ -196,10 +196,10 @@ export default function ContestDetail({ contestId, session }: ContestDetailProps
     return (
       <div className="container mx-auto p-6 space-y-6">
         <Skeleton className="h-10 w-32" />
-        <Skeleton className="h-64 rounded-2xl" />
+        <Skeleton className="h-64 rounded-none" />
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-48 rounded-2xl" />
+            <Skeleton key={i} className="h-48 rounded-none" />
           ))}
         </div>
       </div>
@@ -283,7 +283,7 @@ export default function ContestDetail({ contestId, session }: ContestDetailProps
         </div>
 
         {/* CLI: Commands to start the contest */}
-        <Card className="rounded-2xl border-border">
+        <Card className="rounded-none border-border">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Terminal className="size-5" />
@@ -308,7 +308,7 @@ export default function ContestDetail({ contestId, session }: ContestDetailProps
             ].map((cmd) => (
               <div
                 key={cmd.label}
-                className="p-3 rounded-lg border border-border bg-white text-zinc-800 dark:border-0 dark:bg-black/90 dark:text-zinc-300"
+                className="p-3 rounded-none border border-border bg-white text-zinc-800 dark:border-0 dark:bg-black/90 dark:text-zinc-300"
               >
                 <div className="flex items-start justify-between gap-2 mb-2">
                   <p className="text-xs text-zinc-500 dark:text-gray-400">
@@ -340,7 +340,7 @@ export default function ContestDetail({ contestId, session }: ContestDetailProps
 
         {/* User Progress (if joined) */}
         {isJoined && status && (
-          <Card className="rounded-2xl">
+          <Card className="rounded-none">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Trophy className="size-5" />

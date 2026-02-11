@@ -53,7 +53,7 @@ function renderBlock(block: DescriptionBlock, index: number) {
 			return (
 				<pre
 					key={index}
-					className="mt-2 p-3 rounded-lg bg-muted text-xs font-mono overflow-x-auto border border-border"
+					className="mt-2 p-3 rounded-none bg-muted text-xs font-mono overflow-x-auto border border-border"
 				>
 					<code>{block.code ?? ""}</code>
 				</pre>

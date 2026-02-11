@@ -135,13 +135,13 @@ export function LeaderboardDrawerContent({
         {isLoading && (
           <div className="space-y-3">
             {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-              <Skeleton key={i} className="h-12 w-full rounded-lg" />
+              <Skeleton key={i} className="h-12 w-full rounded-none" />
             ))}
           </div>
         )}
 
         {error && !isLoading && (
-          <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
+          <div className="rounded-none border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
             {error.message}
           </div>
         )}
@@ -161,7 +161,7 @@ export function LeaderboardDrawerContent({
                 <li
                   key={entry.user?.id ?? entry.rank}
                   className={cn(
-                    "flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 transition-colors",
+                    "flex items-center justify-between gap-3 rounded-none px-3 py-2.5 transition-colors",
                     isCurrentUser
                       ? "bg-primary/15 border border-primary/30"
                       : "hover:bg-muted/60"

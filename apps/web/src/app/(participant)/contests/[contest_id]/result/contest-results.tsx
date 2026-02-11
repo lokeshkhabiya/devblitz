@@ -115,7 +115,7 @@ function PodiumPlace({
       <div
         className={`
           relative flex items-center justify-center
-          size-16 rounded-full border-2 ${config.border} ${config.bg}
+          size-16 rounded-none border-2 ${config.border} ${config.bg}
           shadow-lg ${config.glow}
           ${rank === 1 ? "size-20 ring-2 " + config.ring : ""}
         `}
@@ -145,7 +145,7 @@ function PodiumPlace({
       {/* Podium block */}
       <div
         className={`
-          relative w-28 sm:w-32 rounded-t-xl border border-b-0
+          relative w-28 sm:w-32 rounded-none border border-b-0
           ${config.border} ${config.bg}
           bg-gradient-to-t ${config.gradient}
           flex flex-col items-center justify-start pt-4 gap-1
@@ -218,11 +218,11 @@ export default function ContestResults({
       <div className="container mx-auto p-6 space-y-8">
         <Skeleton className="h-10 w-64" />
         <div className="flex items-end justify-center gap-4 py-8">
-          <Skeleton className="w-32 h-32 rounded-t-xl" />
-          <Skeleton className="w-32 h-44 rounded-t-xl" />
-          <Skeleton className="w-32 h-24 rounded-t-xl" />
+          <Skeleton className="w-32 h-32 rounded-none" />
+          <Skeleton className="w-32 h-44 rounded-none" />
+          <Skeleton className="w-32 h-24 rounded-none" />
         </div>
-        <Skeleton className="h-96 rounded-2xl" />
+        <Skeleton className="h-96 rounded-none" />
       </div>
     );
   }
@@ -248,7 +248,7 @@ export default function ContestResults({
           </Link>
 
           <div className="flex items-center gap-3">
-            <div className="flex items-center justify-center size-10 rounded-lg bg-primary/10">
+            <div className="flex items-center justify-center size-10 rounded-none bg-primary/10">
               <Trophy className="size-5 text-primary" />
             </div>
             <div>
@@ -275,7 +275,7 @@ export default function ContestResults({
         {/* Your Performance Card */}
         {status?.participant && (
           <Card
-            className="rounded-2xl border-primary/10 bg-gradient-to-r from-primary/5 via-transparent to-transparent animate-in fade-in slide-in-from-bottom-4"
+            className="rounded-none border-primary/10 bg-gradient-to-r from-primary/5 via-transparent to-transparent animate-in fade-in slide-in-from-bottom-4"
             style={{ animationDelay: "100ms", animationFillMode: "both", animationDuration: "500ms" }}
           >
             <CardContent className="p-6">
@@ -284,7 +284,7 @@ export default function ContestResults({
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-6">
                 <div className="flex items-start gap-3">
-                  <div className="flex items-center justify-center size-9 rounded-lg bg-primary/10 shrink-0">
+                  <div className="flex items-center justify-center size-9 rounded-none bg-primary/10 shrink-0">
                     <Target className="size-4 text-primary" />
                   </div>
                   <div>
@@ -295,7 +295,7 @@ export default function ContestResults({
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
-                  <div className="flex items-center justify-center size-9 rounded-lg bg-yellow-500/10 shrink-0">
+                  <div className="flex items-center justify-center size-9 rounded-none bg-yellow-500/10 shrink-0">
                     <Trophy className="size-4 text-yellow-600 dark:text-yellow-500" />
                   </div>
                   <div>
@@ -308,7 +308,7 @@ export default function ContestResults({
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
-                  <div className="flex items-center justify-center size-9 rounded-lg bg-green-500/10 shrink-0">
+                  <div className="flex items-center justify-center size-9 rounded-none bg-green-500/10 shrink-0">
                     <Layers className="size-4 text-green-600 dark:text-green-500" />
                   </div>
                   <div>
@@ -320,7 +320,7 @@ export default function ContestResults({
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
-                  <div className="flex items-center justify-center size-9 rounded-lg bg-blue-500/10 shrink-0">
+                  <div className="flex items-center justify-center size-9 rounded-none bg-blue-500/10 shrink-0">
                     <Users className="size-4 text-blue-600 dark:text-blue-500" />
                   </div>
                   <div>

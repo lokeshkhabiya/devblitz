@@ -14,7 +14,7 @@ interface RecentSubmissionsCardProps {
 export function RecentSubmissionsCard({ submissions }: RecentSubmissionsCardProps) {
   if (submissions.length === 0) {
     return (
-      <Card className="rounded-2xl">
+      <Card className="rounded-none">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <FileText className="size-5" />
@@ -33,7 +33,7 @@ export function RecentSubmissionsCard({ submissions }: RecentSubmissionsCardProp
   }
 
   return (
-    <Card className="rounded-2xl">
+    <Card className="rounded-none">
       <CardHeader>
         <div className="flex items-center justify-between">
           <CardTitle className="flex items-center gap-2">
@@ -60,7 +60,7 @@ export function RecentSubmissionsCard({ submissions }: RecentSubmissionsCardProp
                 href={`/contests/${submission.contestId}/chapter/${submission.chapterUuid}`}
                 className="block"
               >
-                <div className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/50 transition-colors">
+                <div className="flex items-center justify-between p-3 border rounded-none hover:bg-muted/50 transition-colors">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
                       <h4 className="font-medium text-sm truncate">

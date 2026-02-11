@@ -46,7 +46,7 @@ export function ChapterHeader({
   };
 
   return (
-    <Card className="rounded-2xl border-border">
+    <Card className="rounded-none border-border">
       <CardHeader>
         <div className="flex items-start justify-between mb-2">
           <div className="flex-1">
@@ -89,7 +89,7 @@ export function ChapterHeader({
       <CardContent>
         <div className="grid gap-4 md:grid-cols-4 mb-4">
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-blue-500/10">
+            <div className="p-2 rounded-none bg-blue-500/10">
               <BookOpen className="size-5 text-blue-500" />
             </div>
             <div>
@@ -99,7 +99,7 @@ export function ChapterHeader({
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-green-500/10">
+            <div className="p-2 rounded-none bg-green-500/10">
               <Target className="size-5 text-green-500" />
             </div>
             <div>
@@ -111,7 +111,7 @@ export function ChapterHeader({
           {chapter.userProgress && (
             <>
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-amber-500/10">
+                <div className="p-2 rounded-none bg-amber-500/10">
                   <Award className="size-5 text-amber-500" />
                 </div>
                 <div>
@@ -123,7 +123,7 @@ export function ChapterHeader({
               </div>
 
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-purple-500/10">
+                <div className="p-2 rounded-none bg-purple-500/10">
                   <Award className="size-5 text-purple-500" />
                 </div>
                 <div>

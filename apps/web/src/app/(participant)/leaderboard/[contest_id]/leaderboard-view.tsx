@@ -95,7 +95,7 @@ export default function LeaderboardView({
     return (
       <div className="container mx-auto p-6 space-y-6">
         <Skeleton className="h-10 w-32" />
-        <Skeleton className="h-96 rounded-2xl" />
+        <Skeleton className="h-96 rounded-none" />
       </div>
     );
   }

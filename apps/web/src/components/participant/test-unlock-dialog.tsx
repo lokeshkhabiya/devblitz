@@ -71,7 +71,7 @@ export function TestUnlockDialog({
 
         <div className="space-y-4">
           {/* Test Info */}
-          <div className="p-4 bg-muted/50 rounded-lg space-y-2">
+          <div className="p-4 bg-muted/50 rounded-none space-y-2">
             <div className="flex items-start justify-between">
               <span className="text-sm font-medium">Test Description:</span>
             </div>
@@ -79,7 +79,7 @@ export function TestUnlockDialog({
           </div>
 
           {/* Cost Information */}
-          <div className="p-4 border border-border bg-amber-500/5 rounded-lg space-y-3">
+          <div className="p-4 border border-border bg-amber-500/5 rounded-none space-y-3">
             <div className="flex items-center gap-2 text-amber-600 dark:text-amber-500">
               <Coins className="size-5" />
               <span className="font-semibold">Unlock Cost</span>
@@ -112,7 +112,7 @@ export function TestUnlockDialog({
 
           {/* Warning for Insufficient Funds */}
           {hasInsufficientFunds && (
-            <div className="p-4 border border-border bg-red-500/5 rounded-lg">
+            <div className="p-4 border border-border bg-red-500/5 rounded-none">
               <div className="flex items-start gap-3">
                 <AlertTriangle className="size-5 text-red-500 flex-shrink-0 mt-0.5" />
                 <div>
@@ -129,7 +129,7 @@ export function TestUnlockDialog({
           )}
 
           {/* Information */}
-          <div className="p-3 bg-blue-500/10 border border-border rounded-lg">
+          <div className="p-3 bg-blue-500/10 border border-border rounded-none">
             <p className="text-xs text-blue-600 dark:text-blue-500">
               Unlocking this test will deduct {test.unlockCost} points from your
               total score and update your leaderboard position. You'll be able to

@@ -121,7 +121,7 @@ export function RulesDrawerContent({ rules }: RulesDrawerContentProps) {
       <DrawerHeader className="shrink-0 border-b border-border pb-4">
         <div className="flex items-center justify-between gap-2 pr-8">
           <DrawerTitle className="flex items-center gap-2 text-base">
-            <div className="flex items-center justify-center size-9 rounded-xl bg-primary/10 text-primary">
+            <div className="flex items-center justify-center size-9 rounded-none bg-primary/10 text-primary">
               <FileText className="size-5" />
             </div>
             Contest Rules
@@ -136,7 +136,7 @@ export function RulesDrawerContent({ rules }: RulesDrawerContentProps) {
       </DrawerHeader>
 
       <div className="flex-1 min-h-0 overflow-auto p-4 pt-2">
-        <div className="flex items-start gap-3 p-4 rounded-xl border mb-6 bg-primary/5 border-primary/20">
+        <div className="flex items-start gap-3 p-4 rounded-none border mb-6 bg-primary/5 border-primary/20">
           <AlertCircle className="size-5 text-primary shrink-0 mt-0.5" />
           <div>
             <p className="text-sm font-medium text-foreground mb-1">Important</p>
@@ -197,7 +197,7 @@ export function RulesDrawerContent({ rules }: RulesDrawerContentProps) {
                   {structured.techStack.map((tech, i) => (
                     <span
                       key={i}
-                      className="px-2.5 py-1 rounded-md bg-muted text-xs font-medium text-foreground"
+                      className="px-2.5 py-1 rounded-none bg-muted text-xs font-medium text-foreground"
                     >
                       {tech}
                     </span>
@@ -213,7 +213,7 @@ export function RulesDrawerContent({ rules }: RulesDrawerContentProps) {
                   {structured.userRoles.map((r, i) => (
                     <div
                       key={i}
-                      className="rounded-lg border border-border bg-muted/30 px-3 py-2"
+                      className="rounded-none border border-border bg-muted/30 px-3 py-2"
                     >
                       <p className="font-medium text-sm text-foreground">
                         {r.role ?? "—"}
@@ -232,7 +232,7 @@ export function RulesDrawerContent({ rules }: RulesDrawerContentProps) {
             {/* Status Codes */}
             {structured.statusCodes && structured.statusCodes.length > 0 && (
               <Section title="Status Codes" icon={Hash}>
-                <div className="rounded-lg border border-border overflow-hidden">
+                <div className="rounded-none border border-border overflow-hidden">
                   <div className="divide-y divide-border">
                     {structured.statusCodes.map((s, i) => (
                       <div
@@ -261,7 +261,7 @@ export function RulesDrawerContent({ rules }: RulesDrawerContentProps) {
                   {structured.apiEndpoints.map((ep, i) => (
                     <div
                       key={i}
-                      className="rounded-lg border border-border px-3 py-2 text-sm"
+                      className="rounded-none border border-border px-3 py-2 text-sm"
                     >
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono text-xs font-semibold text-primary">
@@ -328,7 +328,7 @@ export function RulesDrawerContent({ rules }: RulesDrawerContentProps) {
                     {structured.schemaExpectations.map((s, i) => (
                       <div
                         key={i}
-                        className="rounded-lg border border-border px-3 py-2"
+                        className="rounded-none border border-border px-3 py-2"
                       >
                         <p className="font-medium text-sm text-foreground">
                           {s.model}
@@ -362,7 +362,7 @@ export function RulesDrawerContent({ rules }: RulesDrawerContentProps) {
               {fallbackList.map((rule, index) => (
                 <div
                   key={index}
-                  className="flex gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-muted/50"
+                  className="flex gap-3 rounded-none px-3 py-2.5 transition-colors hover:bg-muted/50"
                 >
                   <div className="shrink-0 size-7 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-semibold">
                     {index + 1}

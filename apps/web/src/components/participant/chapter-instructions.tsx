@@ -35,7 +35,7 @@ export function ChapterInstructions({
   ];
 
   return (
-    <Card className="rounded-2xl border-border">
+    <Card className="rounded-none border-border">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <FileText className="size-5" />
@@ -50,7 +50,7 @@ export function ChapterInstructions({
               <Info className="size-4" />
               Chapter Expectations
             </h4>
-            <div className="p-3 bg-muted/50 rounded-lg text-sm whitespace-pre-wrap">
+            <div className="p-3 bg-muted/50 rounded-none text-sm whitespace-pre-wrap">
               {expectations}
             </div>
           </div>
@@ -66,7 +66,7 @@ export function ChapterInstructions({
             {commands.map((cmd) => (
               <div
                 key={cmd.label}
-                className="p-3 rounded-lg border border-border bg-white text-zinc-800 dark:border-0 dark:bg-black/90 dark:text-zinc-300"
+                className="p-3 rounded-none border border-border bg-white text-zinc-800 dark:border-0 dark:bg-black/90 dark:text-zinc-300"
               >
                 <div className="flex items-start justify-between gap-2 mb-2">
                   <p className="text-xs text-zinc-500 dark:text-gray-400">
@@ -94,7 +94,7 @@ export function ChapterInstructions({
         </div>
 
         {/* Important Notes */}
-        <div className="p-4 bg-blue-500/10 border border-border rounded-lg">
+        <div className="p-4 bg-blue-500/10 border border-border rounded-none">
           <h4 className="font-semibold text-sm text-blue-600 dark:text-blue-500 mb-2">
             Important Notes
           </h4>

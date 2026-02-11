@@ -26,7 +26,7 @@ export function ContestCard({ contest }: ContestCardProps) {
     : 0;
 
   return (
-    <Card className="rounded-2xl hover:shadow-lg transition-shadow">
+    <Card className="rounded-none hover:shadow-lg transition-shadow">
       <CardHeader>
         <div className="flex items-start justify-between mb-2">
           <Badge
@@ -72,7 +72,7 @@ export function ContestCard({ contest }: ContestCardProps) {
 
         {/* User Progress (if joined) */}
         {isJoined && contest.userProgress && (
-          <div className="space-y-2 p-3 bg-muted/50 rounded-lg">
+          <div className="space-y-2 p-3 bg-muted/50 rounded-none">
             <div className="flex items-center justify-between text-sm">
               <span className="text-muted-foreground">Your Progress</span>
               <span className="font-semibold">{progress}%</span>

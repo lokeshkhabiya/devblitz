@@ -107,7 +107,7 @@ export function RulesPreview({ rules }: RulesPreviewProps) {
       : rulesArray;
 
   return (
-    <Card className="rounded-2xl">
+    <Card className="rounded-none">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <FileText className="size-5" />
@@ -117,7 +117,7 @@ export function RulesPreview({ rules }: RulesPreviewProps) {
       <CardContent>
         <div className="space-y-4">
           {/* Important Notice */}
-          <div className="flex items-start gap-3 p-3 bg-blue-500/10 border border-blue-500/20 rounded-lg">
+          <div className="flex items-start gap-3 p-3 bg-blue-500/10 border border-blue-500/20 rounded-none">
             <AlertCircle className="size-5 text-blue-500 flex-shrink-0 mt-0.5" />
             <div>
               <p className="text-sm font-medium text-blue-600 dark:text-blue-500 mb-1">

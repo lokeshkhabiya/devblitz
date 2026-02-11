@@ -251,7 +251,7 @@ export default function ContestsTable({ initialContests = [] }: ContestsTablePro
 			</div>
 
 			{/* Table */}
-			<div className="rounded-2xl border border-border bg-white dark:bg-[#121212] dark:border-zinc-800">
+			<div className="rounded-none border border-border bg-white dark:bg-[#121212] dark:border-zinc-800">
 				<Table>
 					<TableHeader>
 						{table.getHeaderGroups().map((headerGroup) => (

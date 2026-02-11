@@ -121,7 +121,7 @@ export default function ParticipantDashboard({ session }: ParticipantDashboardPr
       {isLoading && !stats ? (
         <div className="grid gap-4 md:grid-cols-4">
           {[1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="h-40 rounded-2xl" />
+            <Skeleton key={i} className="h-40 rounded-none" />
           ))}
         </div>
       ) : (
@@ -132,21 +132,21 @@ export default function ParticipantDashboard({ session }: ParticipantDashboardPr
       <div className="grid gap-6 md:grid-cols-2">
         {/* Active Contests */}
         {isLoading ? (
-          <Skeleton className="h-80 rounded-2xl" />
+          <Skeleton className="h-80 rounded-none" />
         ) : (
           <ActiveContestsCard contests={activeContests} />
         )}
 
         {/* Available Contests */}
         {isLoading ? (
-          <Skeleton className="h-80 rounded-2xl" />
+          <Skeleton className="h-80 rounded-none" />
         ) : (
           <UpcomingContestsCard contests={availableContests} />
         )}
 
         {/* Recent Submissions */}
         {isLoading ? (
-          <Skeleton className="h-80 rounded-2xl" />
+          <Skeleton className="h-80 rounded-none" />
         ) : (
           <RecentSubmissionsCard
             submissions={submissionsData?.submissions || []}
@@ -155,7 +155,7 @@ export default function ParticipantDashboard({ session }: ParticipantDashboardPr
 
         {/* Leaderboard Preview */}
         {isLoading ? (
-          <Skeleton className="h-80 rounded-2xl" />
+          <Skeleton className="h-80 rounded-none" />
         ) : (
           <LeaderboardPreviewCard
             entries={leaderboardData?.entries || []}

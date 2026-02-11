@@ -104,9 +104,9 @@ export default function ChapterWorkspace({
         <div className="hidden lg:block w-80 flex-shrink-0 border-r border-border bg-muted/30">
           <div className="p-4 space-y-4">
             <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-32 w-full rounded-2xl" />
-            <Skeleton className="h-32 w-full rounded-2xl" />
-            <Skeleton className="h-32 w-full rounded-2xl" />
+            <Skeleton className="h-32 w-full rounded-none" />
+            <Skeleton className="h-32 w-full rounded-none" />
+            <Skeleton className="h-32 w-full rounded-none" />
           </div>
         </div>
 
@@ -121,14 +121,14 @@ export default function ChapterWorkspace({
           <div className="flex-1 flex flex-col">
             <div className="flex-1 overflow-auto">
               <div className="container mx-auto p-6 space-y-6">
-                <Skeleton className="h-40 rounded-2xl" />
-                <Skeleton className="h-64 rounded-2xl" />
+                <Skeleton className="h-40 rounded-none" />
+                <Skeleton className="h-64 rounded-none" />
               </div>
             </div>
             <div className="h-px bg-border" />
             <div className="flex-1 overflow-auto">
               <div className="container mx-auto p-6">
-                <Skeleton className="h-96 rounded-2xl" />
+                <Skeleton className="h-96 rounded-none" />
               </div>
             </div>
           </div>

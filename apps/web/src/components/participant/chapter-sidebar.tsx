@@ -51,7 +51,7 @@ export function ChapterSidebar({
           <Drawer direction="left">
             <DrawerTrigger asChild>
               <Card
-                className="rounded-xl bg-gradient-to-br from-primary/10 to-primary/5 border border-border cursor-pointer transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                className="rounded-none bg-gradient-to-br from-primary/10 to-primary/5 border border-border cursor-pointer transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 tabIndex={0}
               >
                 <CardContent className="p-4">
@@ -96,7 +96,7 @@ export function ChapterSidebar({
             const chapterCard = (
               <div
                 className={`
-                    p-3 rounded-xl border transition-colors
+                    p-3 rounded-none border transition-colors
                     ${isCurrent ? "bg-primary/10 border-border" : "border-border"}
                     ${isLocked ? "opacity-60 cursor-not-allowed" : "hover:bg-muted/50 cursor-pointer"}
                   `}

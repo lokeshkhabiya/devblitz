@@ -124,7 +124,7 @@ function StatCard({
               {value}
             </p>
           </div>
-          <div className={`flex items-center justify-center size-10 rounded-sm ${accent}`}>
+          <div className={`flex items-center justify-center size-10 rounded-none ${accent}`}>
             {icon}
             {pulse && (
               <span className="absolute top-3 right-3 flex size-2.5">

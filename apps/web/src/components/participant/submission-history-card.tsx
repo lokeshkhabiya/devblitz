@@ -36,7 +36,7 @@ export function SubmissionHistoryCard({
   const perfectScores = submissions.filter((s) => s.percentage === 100).length;
 
   return (
-    <Card className="rounded-2xl">
+    <Card className="rounded-none">
       <CardHeader>
         <div className="flex items-start justify-between">
           <CardTitle>{title}</CardTitle>
@@ -45,7 +45,7 @@ export function SubmissionHistoryCard({
 
         {/* Stats Summary */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">
-          <div className="p-3 bg-muted/50 rounded-lg">
+          <div className="p-3 bg-muted/50 rounded-none">
             <div className="flex items-center gap-2 mb-1">
               <Target className="size-4 text-green-500" />
               <span className="text-xs text-muted-foreground">Best Score</span>
@@ -53,7 +53,7 @@ export function SubmissionHistoryCard({
             <div className="text-2xl font-bold">{bestSubmission.percentage}%</div>
           </div>
 
-          <div className="p-3 bg-muted/50 rounded-lg">
+          <div className="p-3 bg-muted/50 rounded-none">
             <div className="flex items-center gap-2 mb-1">
               <TrendingUp className="size-4 text-blue-500" />
               <span className="text-xs text-muted-foreground">Average</span>
@@ -61,7 +61,7 @@ export function SubmissionHistoryCard({
             <div className="text-2xl font-bold">{averageScore.toFixed(1)}%</div>
           </div>
 
-          <div className="p-3 bg-muted/50 rounded-lg">
+          <div className="p-3 bg-muted/50 rounded-none">
             <div className="flex items-center gap-2 mb-1">
               <Clock className="size-4 text-amber-500" />
               <span className="text-xs text-muted-foreground">Attempts</span>
@@ -69,7 +69,7 @@ export function SubmissionHistoryCard({
             <div className="text-2xl font-bold">{totalSubmissions}</div>
           </div>
 
-          <div className="p-3 bg-muted/50 rounded-lg">
+          <div className="p-3 bg-muted/50 rounded-none">
             <div className="flex items-center gap-2 mb-1">
               <TrendingUp className="size-4 text-purple-500" />
               <span className="text-xs text-muted-foreground">Perfect</span>
@@ -80,7 +80,7 @@ export function SubmissionHistoryCard({
       </CardHeader>
 
       <CardContent>
-        <div className="rounded-lg border">
+        <div className="rounded-none border">
           <Table>
             <TableHeader>
               <TableRow>

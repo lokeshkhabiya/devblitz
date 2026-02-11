@@ -15,7 +15,7 @@ interface ActiveContestsCardProps {
 export function ActiveContestsCard({ contests }: ActiveContestsCardProps) {
   if (contests.length === 0) {
     return (
-      <Card className="rounded-2xl">
+      <Card className="rounded-none">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Trophy className="size-5" />
@@ -37,7 +37,7 @@ export function ActiveContestsCard({ contests }: ActiveContestsCardProps) {
   }
 
   return (
-    <Card className="rounded-2xl">
+    <Card className="rounded-none">
       <CardHeader>
         <div className="flex items-center justify-between">
           <CardTitle className="flex items-center gap-2">
@@ -68,7 +68,7 @@ export function ActiveContestsCard({ contests }: ActiveContestsCardProps) {
                 href={`/contests/${contest.id}`}
                 className="block"
               >
-                <div className="flex items-center justify-between p-4 border rounded-xl hover:bg-muted/50 transition-colors">
+                <div className="flex items-center justify-between p-4 border rounded-none hover:bg-muted/50 transition-colors">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
                       <h3 className="font-semibold text-sm truncate">

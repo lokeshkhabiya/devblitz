@@ -17,7 +17,7 @@ export function JoinContestCard({ contest, onJoin, isJoining }: JoinContestCardP
   const canJoin = hasContestStarted(contest.startDate);
 
   return (
-    <Card className="rounded-2xl">
+    <Card className="rounded-none">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Trophy className="size-5" />
@@ -27,7 +27,7 @@ export function JoinContestCard({ contest, onJoin, isJoining }: JoinContestCardP
       <CardContent className="space-y-4">
         {/* Countdown Timer (if not started) */}
         {!canJoin && contest.startDate && (
-          <div className="p-4 bg-muted/50 rounded-lg">
+          <div className="p-4 bg-muted/50 rounded-none">
             <div className="flex items-center gap-2 mb-2">
               <Clock className="size-4 text-muted-foreground" />
               <span className="text-sm font-medium">Contest Starts In:</span>
@@ -53,7 +53,7 @@ export function JoinContestCard({ contest, onJoin, isJoining }: JoinContestCardP
             </span>
           </div>
           {contest.isTimed && (
-            <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-lg">
+            <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-none">
               <p className="text-xs text-amber-600 dark:text-amber-500">
                 This is a timed contest. Your time will start once you join.
               </p>

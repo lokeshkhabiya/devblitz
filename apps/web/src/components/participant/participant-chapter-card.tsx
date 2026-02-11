@@ -62,7 +62,7 @@ export function ParticipantChapterCard({
 
   const card = (
     <Card
-      className={`rounded-2xl ${
+      className={`rounded-none ${
         isLocked
           ? "opacity-60 cursor-not-allowed"
           : "hover:shadow-lg transition-shadow cursor-pointer"

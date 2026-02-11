@@ -119,7 +119,7 @@ export default function PublishProgressDialog({
 
               {/* Error Message */}
               {job.lastError && (
-                <div className="text-xs text-muted-foreground bg-muted p-2 rounded">
+                <div className="text-xs text-muted-foreground bg-muted p-2 rounded-none">
                   {job.lastError}
                 </div>
               )}

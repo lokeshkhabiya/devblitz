@@ -17,7 +17,7 @@ export default function Home() {
         </div>
 
         <div className="grid gap-6 md:grid-cols-2 max-w-2xl w-full">
-          <div className="rounded-lg border bg-card p-6 text-center">
+          <div className="rounded-none border bg-card p-6 text-center">
             <h2 className="text-2xl font-semibold mb-2">Participants</h2>
             <p className="text-muted-foreground mb-4">
               Join contests, solve problems, and climb the leaderboard.
@@ -32,7 +32,7 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="rounded-lg border bg-card p-6 text-center">
+          <div className="rounded-none border bg-card p-6 text-center">
             <h2 className="text-2xl font-semibold mb-2">Organizers</h2>
             <p className="text-muted-foreground mb-4">
               Create contests, manage problems, and track participants.

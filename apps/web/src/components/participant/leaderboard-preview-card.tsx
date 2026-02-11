@@ -18,7 +18,7 @@ export function LeaderboardPreviewCard({
 }: LeaderboardPreviewCardProps) {
   if (entries.length === 0) {
     return (
-      <Card className="rounded-2xl">
+      <Card className="rounded-none">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Trophy className="size-5" />
@@ -44,7 +44,7 @@ export function LeaderboardPreviewCard({
   };
 
   return (
-    <Card className="rounded-2xl">
+    <Card className="rounded-none">
       <CardHeader>
         <div className="flex items-center justify-between">
           <CardTitle className="flex items-center gap-2">
@@ -66,7 +66,7 @@ export function LeaderboardPreviewCard({
           {entries.slice(0, 5).map((entry) => (
             <div
               key={entry.userId}
-              className={`flex items-center justify-between p-3 rounded-lg border ${
+              className={`flex items-center justify-between p-3 rounded-none border ${
                 entry.isCurrentUser
                   ? "bg-primary/5 border-primary/20"
                   : "border-border"

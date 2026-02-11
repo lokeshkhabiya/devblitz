@@ -99,7 +99,7 @@ export function TestCasesList({
 
   return (
     <>
-      <Card className="rounded-2xl border-border">
+      <Card className="rounded-none border-border">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <AlertCircle className="size-5" />
@@ -107,7 +107,7 @@ export function TestCasesList({
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="rounded-lg border border-border">
+          <div className="rounded-none border border-border">
             <Table>
               <TableHeader>
                 <TableRow className="border-border">
@@ -212,7 +212,7 @@ export function TestCasesList({
                           <TableCell colSpan={6} className="bg-muted/30">
                             <div className="py-3 px-4 space-y-2">
                               <h4 className="font-semibold text-sm">Failure Details:</h4>
-                              <div className="p-3 bg-background rounded-lg border border-border">
+                              <div className="p-3 bg-background rounded-none border border-border">
                                 <pre className="text-xs text-red-600 dark:text-red-400 whitespace-pre-wrap font-mono">
                                   {test.failureDetails}
                                 </pre>
@@ -234,7 +234,7 @@ export function TestCasesList({
           </div>
 
           {/* Summary */}
-          <div className="mt-4 p-4 bg-muted/50 rounded-lg">
+          <div className="mt-4 p-4 bg-muted/50 rounded-none">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
               <div>
                 <span className="text-muted-foreground">Total Tests:</span>

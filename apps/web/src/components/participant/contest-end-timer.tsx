@@ -53,7 +53,7 @@ export function ContestEndTimer({ endDate, contestId }: ContestEndTimerProps) {
 
   return (
     <div
-      className={`flex items-center gap-2 px-3 py-1.5 rounded-lg transition-colors ${
+      className={`flex items-center gap-2 px-3 py-1.5 rounded-none transition-colors ${
         isUrgent
           ? "bg-red-500/10 text-red-500 animate-pulse"
           : "bg-muted text-muted-foreground"

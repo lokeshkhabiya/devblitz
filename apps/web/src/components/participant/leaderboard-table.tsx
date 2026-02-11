@@ -63,7 +63,7 @@ export function LeaderboardTable({
   };
 
   return (
-    <Card className="rounded-2xl">
+    <Card className="rounded-none">
       <CardHeader>
         <div className="flex items-center justify-between">
           <CardTitle className="flex items-center gap-2">
@@ -84,7 +84,7 @@ export function LeaderboardTable({
       <CardContent>
         {/* Current User's Position (if not in view) */}
         {currentUserEntry && !aroundMeMode && !entries.some((e) => e.isCurrentUser) && (
-          <div className="mb-4 p-4 bg-primary/10 border border-primary/20 rounded-lg">
+          <div className="mb-4 p-4 bg-primary/10 border border-primary/20 rounded-none">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-4">
                 <div className="flex items-center gap-2">
@@ -110,7 +110,7 @@ export function LeaderboardTable({
         )}
 
         {/* Leaderboard Table */}
-        <div className="rounded-lg border">
+        <div className="rounded-none border">
           <Table>
             <TableHeader>
               <TableRow>
