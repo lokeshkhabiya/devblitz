@@ -13,12 +13,14 @@
     "db:push": "prisma db push",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "db:seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
     "@devblitz-v1/env": "workspace:*",
     "@prisma/adapter-pg": "^7.1.0",
     "@prisma/client": "catalog:",
+    "better-auth": "catalog:",
     "dotenv": "catalog:",
     "pg": "^8.16.3",
     "zod": "catalog:"
@@ -27,6 +29,7 @@
     "@devblitz-v1/config": "workspace:*",
     "@types/pg": "^8.15.6",
     "prisma": "^7.1.0",
+    "tsx": "^4.21.0",
     "typescript": "catalog:"
   }
 }

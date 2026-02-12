@@ -83,7 +83,7 @@ export const createContest = async (formData: FormData) => {
 export const updateContest = async (contestId: string, payload: any) => {
 	const response = await apiConnector(
 		"PUT",
-		`/contest/${contestId}`,
+		`/api/contest/${contestId}`,
 		payload,
 		null,
 		null,
@@ -220,6 +220,18 @@ export const getChapterSubmissionHistory = async (chapterUuid: string) => {
 		"GET",
 		`/api/contest/chapters/${chapterUuid}/history`,
 		null,
+		null,
+		null,
+		null
+	);
+	return handleResponse(response);
+};
+
+export const cancelContest = async (contestId: string) => {
+	const response = await apiConnector(
+		"PUT",
+		`/api/contest/${contestId}`,
+		{ status: "CANCELLED" },
 		null,
 		null,
 		null

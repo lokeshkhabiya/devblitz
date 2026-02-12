@@ -28,10 +28,10 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { MoreHorizontal, Eye, Trash2, Send, RefreshCw, Radio } from "lucide-react";
+import { MoreHorizontal, Eye, Trash2, Send, RefreshCw, Radio, Ban } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { listContests, publishContest, deleteContest } from "@/api/operations/contest-apis";
+import { listContests, publishContest, deleteContest, cancelContest } from "@/api/operations/contest-apis";
 
 interface ContestsTableProps {
 	initialContests?: Contest[];
@@ -86,6 +86,20 @@ function ContestRowActions({
 		}
 	};
 
+	const handleCancel = async () => {
+		if (!confirm("Are you sure you want to cancel this contest? Participants will no longer be able to submit.")) {
+			return;
+		}
+
+		try {
+			await cancelContest(contest.id);
+			toast.success("Contest cancelled successfully");
+			onActionComplete?.();
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : "Failed to cancel contest");
+		}
+	};
+
 	const handleDelete = async () => {
 		if (!confirm("Are you sure you want to delete this contest? This action cannot be undone.")) {
 			return;
@@ -121,6 +135,12 @@ function ContestRowActions({
 					<DropdownMenuItem onClick={handlePublish}>
 						<Send className="mr-2" />
 						Publish
+					</DropdownMenuItem>
+				)}
+				{(contest.status === "UPCOMING" || contest.status === "ACTIVE") && (
+					<DropdownMenuItem onClick={handleCancel} variant="destructive">
+						<Ban className="mr-2" />
+						Cancel Contest
 					</DropdownMenuItem>
 				)}
 				<DropdownMenuItem onClick={handleDelete} variant="destructive">

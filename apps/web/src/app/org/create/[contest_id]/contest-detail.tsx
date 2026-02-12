@@ -23,47 +23,60 @@ interface ContestDetailClientProps {
 	contest: Contest;
 }
 
-function renderContestDescription(markdown: string): string {
-	if (!markdown) return "";
+function renderInlineText(text: string) {
+	const parts: (string | JSX.Element)[] = [];
+	const regex = /\*\*(.+?)\*\*/g;
+	let lastIndex = 0;
+	let match;
 
-	const escapeHtml = (str: string) =>
-		str
-			.replace(/&/g, "&amp;")
-			.replace(/</g, "&lt;")
-			.replace(/>/g, "&gt;");
+	while ((match = regex.exec(text)) !== null) {
+		if (match.index > lastIndex) {
+			parts.push(text.slice(lastIndex, match.index));
+		}
+		parts.push(<strong key={match.index}>{match[1]}</strong>);
+		lastIndex = regex.lastIndex;
+	}
 
-	const renderInline = (text: string) => {
-		const escaped = escapeHtml(text);
-		// Bold (**text**)
-		return escaped.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
-	};
+	if (lastIndex < text.length) {
+		parts.push(text.slice(lastIndex));
+	}
+
+	return parts.length > 0 ? parts : [text];
+}
+
+function ContestDescription({ markdown }: { markdown: string }) {
+	if (!markdown) return null;
 
 	const blocks = markdown
 		.split(/\r?\n\r?\n/)
 		.map((block) => block.trim())
 		.filter(Boolean);
 
-const htmlBlocks = blocks.map((block) => {
-		const lines = block
-			.split(/\r?\n/)
-			.map((line) => line.trim())
-			.filter(Boolean);
+	return (
+		<>
+			{blocks.map((block, i) => {
+				const lines = block
+					.split(/\r?\n/)
+					.map((line) => line.trim())
+					.filter(Boolean);
 
-	const isListBlock =
-		lines.length > 0 && lines.every((line) => line.startsWith("- "));
+				const isListBlock =
+					lines.length > 0 && lines.every((line) => line.startsWith("- "));
 
-if (isListBlock) {
-		const items = lines
-			.map((line) => line.replace(/^-+\s*/, ""))
-			.map((content) => `<li>${renderInline(content)}</li>`)
-			.join("");
-		return `<ol class="list-decimal list-inside space-y-1 pl-4">${items}</ol>`;
-		}
+				if (isListBlock) {
+					return (
+						<ol key={i} className="list-decimal list-inside space-y-1 pl-4">
+							{lines.map((line, j) => (
+								<li key={j}>{renderInlineText(line.replace(/^-+\s*/, ""))}</li>
+							))}
+						</ol>
+					);
+				}
 
-		return `<p>${renderInline(lines.join(" "))}</p>`;
-	});
-
-	return htmlBlocks.join("");
+				return <p key={i}>{renderInlineText(lines.join(" "))}</p>;
+			})}
+		</>
+	);
 }
 
 function getStatusVariant(status: ContestStatus): "default" | "secondary" | "outline" | "destructive" | "success" | "info" {
@@ -379,12 +392,9 @@ export default function ContestDetailClient({
 							</Badge>
 						</div>
 						{contest.description && (
-							<div
-								className="text-muted-foreground wrap-break-words space-y-2"
-								dangerouslySetInnerHTML={{
-									__html: renderContestDescription(contest.description),
-								}}
-							/>
+							<div className="text-muted-foreground wrap-break-words space-y-2">
+								<ContestDescription markdown={contest.description} />
+							</div>
 						)}
 					</div>
 

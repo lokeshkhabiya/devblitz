@@ -143,6 +143,7 @@ const createContest = async (req: Request, res: Response) => {
             success: true,
             message: "Contest created successfully",
             data: {
+                contestId: contest.id,
                 chapters: finalData,
                 rules: rules
             },
@@ -161,10 +162,10 @@ const getContest = async (req: Request, res: Response) => {
         const { id } = req.params;
         const { id: user_id, role } = req.user;
 
-        // Normalize legacy roles: DOCTOR -> PARTICIPANT
-        const normalizedRole = role === "DOCTOR" ? "PARTICIPANT" : role;
+        console.log("id: ", id)
+        console.log("role", role);
 
-        if (normalizedRole === "ORGANIZER") {
+        if (role === "ORGANIZER") {
             const contest = await prisma.contest.findUnique({
                 where: {
                     id: id as string,
@@ -196,7 +197,7 @@ const getContest = async (req: Request, res: Response) => {
             const contest = await prisma.contest.findUnique({
                 where: {
                     id: id as string,
-                    status: { in: ["UPCOMING", "ACTIVE"] },
+                    status: { in: ["UPCOMING", "ACTIVE", "COMPLETED"] },
                 },
                 select: {
                     id: true,
@@ -1368,13 +1369,12 @@ const unlockTest = async (req: Request, res: Response) => {
             });
         }
 
-        // TODO: Check if contest is active
-        // if (chapter.contest.status !== "ACTIVE") {
-        //     return res.status(400).json({
-        //         success: false,
-        //         message: "Contest is not active"
-        //     });
-        // }
+        if (chapter.contest.status !== "ACTIVE" && chapter.contest.status !== "COMPLETED") {
+            return res.status(400).json({
+                success: false,
+                message: "Contest is not active"
+            });
+        }
 
         // 2. Find userContest to verify participation
         const userContest = await prisma.userContest.findUnique({

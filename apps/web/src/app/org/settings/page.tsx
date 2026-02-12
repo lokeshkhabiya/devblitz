@@ -1,9 +1,19 @@
-import React from 'react'
+import { headers } from "next/headers";
+import { authClient } from "@/lib/auth-client";
+import SettingsPage from "@/components/settings-page";
 
-const page = () => {
-  return (
-    <div>page</div>
-  )
+export default async function OrganizerSettingsPage() {
+	const requestHeaders = await headers();
+
+	const session = await authClient.getSession({
+		fetchOptions: {
+			headers: requestHeaders,
+		},
+	});
+
+	if (!session?.data?.user) {
+		return null;
+	}
+
+	return <SettingsPage variant="organizer" />;
 }
-
-export default page

@@ -75,13 +75,18 @@ export default function CreateContestDialog({
           formData.append("prdUrl", value.prdUrl);
         }
 
-        await createContest(formData);
+        const result = await createContest(formData);
 
         toast.success("Contest created successfully! Generating chapters...");
         onOpenChange(false);
         form.reset();
         setPrdFile(null);
-        router.refresh();
+
+        if (result.data?.contestId) {
+          router.push(`/org/create/${result.data.contestId}`);
+        } else {
+          router.refresh();
+        }
       } catch (error) {
         toast.error(
           error instanceof Error ? error.message : "Failed to create contest"
