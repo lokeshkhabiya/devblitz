@@ -6,3 +6,11 @@ export type ChapterBatchJobPayload = {
 	testFileVersion: number;
 	contextPackRef?: string | null;
 };
+
+export type ContestCreationJobPayload = {
+	creationJobId: string;
+	contestId: string;
+	prdText: string;
+	name: string;
+	description: string;
+};

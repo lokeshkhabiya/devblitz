@@ -1,5 +1,6 @@
 import { testGenerationQueue } from "@/queue/test-generation.queue";
-import { generateContestChapters, generateContestRules } from "@/services/agent.service";
+import { contestCreationQueue } from "@/queue/contest-creation.queue";
+// generateContestChapters and generateContestRules moved to worker
 import leaderboardService from "@/services/leaderboard.service";
 import { presignDownload } from "@/services/s3.service";
 import { parsePRDDocument, scrape } from "@/services/scrape.service";
@@ -75,77 +76,55 @@ const createContest = async (req: Request, res: Response) => {
             });
         }
 
-        const contest = await prisma.contest.create({
-            data: {
-                name,
-                description,
-                prdUrl,
-                prdText,
-                organizerId: organizer_id,
-                startDate: startDateObj,
-                endDate: endDateObj,
-                isTimed: isTimed === "true" ? true : false,
-                status: "DRAFT",
-            },
-        });
-
-        const rules = await generateContestRules(
-            prdText,
-            name,
-            description
-        );
-
-        await prisma.contest.update({
-            where: {
-                id: contest.id
-            },
-            data: {
-                rulesJson: rules
-            }
-        })
-
-        const chapters = await generateContestChapters(
-            rules,
-            prdText,
-            name,
-            description
-        );
-
-        let finalData = [];
-
-        for (const chapter of chapters.chapters) {
-            const chapterData = await prisma.chapter.create({
+        // Create contest + creation job in a single transaction
+        const { contest, creationJob } = await prisma.$transaction(async (tx) => {
+            const contest = await tx.contest.create({
                 data: {
-                    contestId: contest.id,
-                    name: chapter.name,
-                    description: serializeChapterDescription(chapter.description),
-                    expectations: chapter.expectations,
-                    uuid: crypto.randomUUID(),
-                    order: chapter.order,
-                    totalTests: chapter.totalTests,
-                    minPassThreshold: chapter.minPassThreshold,
-                    tests: {
-                        createMany: {
-                            data: chapter.tests.map((test) => ({
-                                description: test.description,
-                                points: test.points,
-                                difficulty: test.difficulty,
-                            })),
-                        },
-                    },
+                    name,
+                    description,
+                    prdUrl,
+                    prdText,
+                    organizerId: organizer_id,
+                    startDate: startDateObj,
+                    endDate: endDateObj,
+                    isTimed: isTimed === "true" ? true : false,
+                    status: "DRAFT",
                 },
             });
 
-            finalData.push(chapterData);
-        }
+            const creationJob = await tx.contestCreationJob.create({
+                data: {
+                    contestId: contest.id,
+                    status: "PENDING",
+                    currentStep: "Queued for processing",
+                    startedAt: new Date(),
+                },
+            });
 
-        return res.status(200).json({
+            await tx.contest.update({
+                where: { id: contest.id },
+                data: { latestCreationJobId: creationJob.id },
+            });
+
+            return { contest, creationJob };
+        });
+
+        // Enqueue AI generation work to background worker
+        await contestCreationQueue.add("contest-creation", {
+            creationJobId: creationJob.id,
+            contestId: contest.id,
+            prdText,
+            name,
+            description: description || "",
+        });
+
+        return res.status(202).json({
             success: true,
-            message: "Contest created successfully",
+            message: "Contest created. AI generation started in the background.",
             data: {
                 contestId: contest.id,
-                chapters: finalData,
-                rules: rules
+                creationJobId: creationJob.id,
+                status: "PENDING",
             },
         });
     } catch (error) {
@@ -1826,6 +1805,63 @@ const syncLeaderboard = async (req: Request, res: Response) => {
     }
 };
 
+const getCreationStatus = async (req: Request, res: Response) => {
+    try {
+        const { id } = req.params;
+        const { id: organizer_id } = req.user;
+
+        const contest = await prisma.contest.findUnique({
+            where: { id: id as string, organizerId: organizer_id },
+            select: {
+                id: true,
+                latestCreationJobId: true,
+                chapters: {
+                    select: { id: true, name: true, order: true },
+                    orderBy: { order: "asc" },
+                },
+            },
+        });
+
+        if (!contest) {
+            return res.status(404).json({
+                success: false,
+                message: "Contest not found or you don't have permission",
+            });
+        }
+
+        let creationJob = null;
+        if (contest.latestCreationJobId) {
+            creationJob = await prisma.contestCreationJob.findUnique({
+                where: { id: contest.latestCreationJobId },
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            data: {
+                creationJob: creationJob
+                    ? {
+                          id: creationJob.id,
+                          status: creationJob.status,
+                          currentStep: creationJob.currentStep,
+                          totalSteps: creationJob.totalSteps,
+                          completedSteps: creationJob.completedSteps,
+                          lastError: creationJob.lastError,
+                      }
+                    : null,
+                chaptersGenerated: contest.chapters.length,
+                chapters: contest.chapters,
+            },
+        });
+    } catch (error) {
+        console.error("Error getting creation status:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error",
+        });
+    }
+};
+
 export const contestController = {
     createContest,
     getContest,
@@ -1834,6 +1870,7 @@ export const contestController = {
     deleteContest,
     joinContest,
     getPublishStatus,
+    getCreationStatus,
     submitChapterResults,
     getChapterTestFile,
     retryPublish,

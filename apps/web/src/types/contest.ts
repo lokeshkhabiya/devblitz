@@ -30,6 +30,7 @@ export interface Contest {
   endDate: string | null;
   isTimed: boolean;
   publishedAt: string | null;
+  latestCreationJobId?: string | null;
   createdAt: string;
   updatedAt: string;
   chapters?: Chapter[];
@@ -95,4 +96,27 @@ export interface PublishStatusResponse {
     testFileStatus: TestFileStatus;
     testFileError: string | null;
   }[];
+}
+
+export type CreationJobStatus =
+  | "PENDING"
+  | "GENERATING_RULES"
+  | "GENERATING_CHAPTERS"
+  | "SAVING_CHAPTERS"
+  | "COMPLETED"
+  | "FAILED";
+
+export interface ContestCreationJob {
+  id: string;
+  status: CreationJobStatus;
+  currentStep: string | null;
+  totalSteps: number;
+  completedSteps: number;
+  lastError: string | null;
+}
+
+export interface CreationStatusResponse {
+  creationJob: ContestCreationJob | null;
+  chaptersGenerated: number;
+  chapters: { id: string; name: string; order: number }[];
 }

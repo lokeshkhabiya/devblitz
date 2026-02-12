@@ -1,6 +1,6 @@
 "use client";
 
-import type { Contest, ContestStatus, Chapter, Test } from "@/types/contest";
+import type { Contest, ContestStatus, Chapter, Test, CreationStatusResponse } from "@/types/contest";
 import { Button } from "@/components/ui/button";
 import {
 	Card,
@@ -9,11 +9,11 @@ import {
 	CardTitle,
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { publishContest as publishContestAPI, updateContest as updateContestAPI } from "@/api/operations/contest-apis";
-import { ArrowLeft, Send, Edit2, Eye } from "lucide-react";
+import { publishContest as publishContestAPI, updateContest as updateContestAPI, getCreationStatus } from "@/api/operations/contest-apis";
+import { ArrowLeft, Send, Edit2, Eye, Loader2 } from "lucide-react";
 import ChapterCard from "@/components/chapter-card";
 import PublishProgressDialog from "@/components/publish-progress-dialog";
 import EditContestDialog from "@/components/edit-contest-dialog";
@@ -120,6 +120,41 @@ export default function ContestDetailClient({
 	const [chapterDialogOpen, setChapterDialogOpen] = useState(false);
 	const [chapterDialogMode, setChapterDialogMode] = useState<"create" | "edit">("create");
 	const [editingChapter, setEditingChapter] = useState<Chapter | null>(null);
+
+	// Creation progress polling
+	const [creationStatus, setCreationStatus] = useState<CreationStatusResponse | null>(null);
+	const [isCreating, setIsCreating] = useState(false);
+
+	useEffect(() => {
+		// Only poll if contest has a creation job and no chapters yet
+		if (!contest.latestCreationJobId || (contest.chapters && contest.chapters.length > 0)) {
+			return;
+		}
+
+		setIsCreating(true);
+
+		const poll = async () => {
+			try {
+				const response = await getCreationStatus(contest.id);
+				if (response.data) {
+					setCreationStatus(response.data);
+					if (response.data.creationJob?.status === "COMPLETED") {
+						setIsCreating(false);
+						router.refresh();
+					}
+					if (response.data.creationJob?.status === "FAILED") {
+						setIsCreating(false);
+					}
+				}
+			} catch (error) {
+				console.error("Failed to fetch creation status:", error);
+			}
+		};
+
+		poll();
+		const interval = setInterval(poll, 2000);
+		return () => clearInterval(interval);
+	}, [contest.id, contest.latestCreationJobId, contest.chapters, router]);
 
 	const isEditable = contest.status === "DRAFT";
 
@@ -488,6 +523,46 @@ export default function ContestDetailClient({
 					)}
 				</div>
 
+				{/* Creation Progress Banner */}
+				{isCreating && creationStatus?.creationJob && (
+					<Card className="border-primary/20 bg-primary/5">
+						<CardContent className="py-4">
+							<div className="flex items-center gap-3 mb-3">
+								<Loader2 className="animate-spin size-5 text-primary" />
+								<div className="flex-1">
+									<p className="font-medium text-sm">AI is generating chapters...</p>
+									<p className="text-xs text-muted-foreground">
+										{creationStatus.creationJob.currentStep || "Processing..."}{" "}
+										({creationStatus.creationJob.completedSteps}/{creationStatus.creationJob.totalSteps})
+									</p>
+								</div>
+							</div>
+							<div className="h-1.5 bg-muted rounded-none overflow-hidden">
+								<div
+									className="h-full bg-primary transition-all duration-300"
+									style={{
+										width: `${Math.round((creationStatus.creationJob.completedSteps / creationStatus.creationJob.totalSteps) * 100)}%`,
+									}}
+								/>
+							</div>
+						</CardContent>
+					</Card>
+				)}
+
+				{/* Creation Failed Banner */}
+				{!isCreating && creationStatus?.creationJob?.status === "FAILED" && (!contest.chapters || contest.chapters.length === 0) && (
+					<Card className="border-destructive/20 bg-destructive/5">
+						<CardContent className="py-4">
+							<p className="font-medium text-sm text-destructive">Chapter generation failed</p>
+							{creationStatus.creationJob.lastError && (
+								<p className="text-xs text-muted-foreground mt-1">
+									{creationStatus.creationJob.lastError}
+								</p>
+							)}
+						</CardContent>
+					</Card>
+				)}
+
 				{contest.chapters && contest.chapters.length > 0 ? (
 					<div className="space-y-4">
 						{contest.chapters
@@ -504,14 +579,14 @@ export default function ContestDetailClient({
 								/>
 							))}
 					</div>
-				) : (
+				) : !isCreating ? (
 					<Card>
 						<CardContent className="py-8 text-center text-muted-foreground">
 							No chapters yet. Chapters will be generated after contest
 							creation.
 						</CardContent>
 					</Card>
-				)}
+				) : null}
 			</div>
 
 			{/* Publish Progress Dialog */}

@@ -37,6 +37,15 @@ enum PublishJobStatus {
   COMPLETED
   FAILED
 }
+
+enum CreationJobStatus {
+  PENDING
+  GENERATING_RULES
+  GENERATING_CHAPTERS
+  SAVING_CHAPTERS
+  COMPLETED
+  FAILED
+}
 model Contest {
   id             String            @id @default(cuid())
   status         ContestStatus    @default(DRAFT)
@@ -58,6 +67,8 @@ model Contest {
   chapters       Chapter[]
   userContests   UserContest[]
   publishJobs    ContestPublishJob[]
+  latestCreationJobId String?
+  creationJobs   ContestCreationJob[]
 }
 
 model Chapter {
@@ -102,10 +113,27 @@ model ContestPublishJob {
   @@index([status])
 }
 
+model ContestCreationJob {
+  id             String             @id @default(cuid())
+  contestId      String
+  status         CreationJobStatus  @default(PENDING)
+  currentStep    String?
+  totalSteps     Int                @default(3)
+  completedSteps Int                @default(0)
+  lastError      String?            @db.Text()
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  contest        Contest            @relation(fields: [contestId], references: [id], onDelete: Cascade)
+  @@index([contestId])
+}
+
 model Test {
   id             String            @id @default(cuid())
   chapterId      String
-  description    String         
+  description    String
   points         Int            @default(10)
   difficulty     TestDifficulty @default(MEDIUM)
   isLockedOnFail Boolean        @default(true)

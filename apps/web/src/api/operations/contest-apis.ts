@@ -128,6 +128,18 @@ export const getPublishStatus = async (contestId: string) => {
 	return handleResponse(response);
 };
 
+export const getCreationStatus = async (contestId: string) => {
+	const response = await apiConnector(
+		"GET",
+		`/api/contest/${contestId}/creation-status`,
+		null,
+		null,
+		null,
+		null
+	);
+	return handleResponse(response);
+};
+
 export const retryPublish = async (contestId: string) => {
 	const response = await apiConnector(
 		"POST",

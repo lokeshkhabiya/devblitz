@@ -55,6 +55,13 @@ router.get(
     contestController.getPublishStatus
 );
 
+router.get(
+    "/:id/creation-status",
+    authMiddleware,
+    roleMiddleware(["ORGANIZER"]),
+    contestController.getCreationStatus
+);
+
 router.post(
     "/:id/retry-publish",
     authMiddleware,
