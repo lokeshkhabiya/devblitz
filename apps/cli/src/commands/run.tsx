@@ -395,40 +395,85 @@ export const Run: React.FC<RunProps> = ({ chapterUuid }) => {
           parsedResults.executionTime = endTime - startTime;
         }
 
+        // Check for transform/parse errors in test output
+        let transformError: string | null = null;
+        try {
+          const lines = testOutput.split('\n');
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (trimmed.startsWith('{') && trimmed.includes('"testResults"')) {
+              try {
+                const data = JSON.parse(trimmed);
+                if (data.testResults && Array.isArray(data.testResults)) {
+                  for (const fileResult of data.testResults) {
+                    if (fileResult.message && (
+                      fileResult.message.includes('Transform failed') ||
+                      fileResult.message.includes('Unterminated string literal') ||
+                      fileResult.message.includes('ERROR:')
+                    )) {
+                      transformError = fileResult.message;
+                      break;
+                    }
+                  }
+                }
+              } catch (e) {
+                // Continue checking other lines
+              }
+            }
+          }
+        } catch (e) {
+          // Fallback to string matching
+          if (testOutput.includes('Transform failed') || 
+              testOutput.includes('Unterminated string literal') ||
+              testOutput.includes('ERROR:')) {
+            transformError = 'Test file has syntax errors';
+          }
+        }
+
         setResults(parsedResults);
         setTestCases(parsedResults.testCases);
         setTotalTests(parsedResults.total);
 
-        // Step 3: Submit results
-        setStep('submitting');
+        // Step 3: Submit results (only if tests actually ran)
+        if (parsedResults.total > 0) {
+          setStep('submitting');
 
-        try {
-          const submissionResponse = await apiRequest<{
-            success: boolean;
-            data: {
-              submissionId: string;
-              score: number;
-              rank: number;
-              improvement?: {
-                scoreDelta: number;
-                rankDelta: number;
+          try {
+            const submissionResponse = await apiRequest<{
+              success: boolean;
+              data: {
+                submissionId: string;
+                score: number;
+                rank: number;
+                improvement?: {
+                  scoreDelta: number;
+                  rankDelta: number;
+                };
               };
-            };
-          }>('post', `/api/contest/chapters/${chapterUuid}/submit`, {
-            passed: parsedResults.passed,
-            failed: parsedResults.failed,
-            total: parsedResults.total,
-            testCases: parsedResults.testCases,
-            executionTime: parsedResults.executionTime,
-            timestamp: new Date().toISOString(),
-          });
+            }>('post', `/api/contest/chapters/${chapterUuid}/submit`, {
+              passed: parsedResults.passed,
+              failed: parsedResults.failed,
+              total: parsedResults.total,
+              testCases: parsedResults.testCases,
+              executionTime: parsedResults.executionTime,
+              timestamp: new Date().toISOString(),
+            });
 
-          if (submissionResponse.success && submissionResponse.data) {
-            setSubmissionResult(submissionResponse.data);
+            if (submissionResponse.success && submissionResponse.data) {
+              setSubmissionResult(submissionResponse.data);
+            }
+          } catch (submitErr: any) {
+            // Continue even if submission fails
+            console.error('Failed to submit:', submitErr.message);
           }
-        } catch (submitErr: any) {
-          // Continue even if submission fails
-          console.error('Failed to submit:', submitErr.message);
+        } else if (transformError) {
+          // If no tests ran due to transform error, set error message
+          const errorMsg = transformError.includes('Unterminated string literal')
+            ? `Test file has a syntax error: ${transformError.split(':').pop()?.trim() || 'unterminated string literal'}. Please contact the contest organizer to fix the test file.`
+            : `Test file has errors: ${transformError}. Please contact the contest organizer to fix the test file.`;
+          setErrorMessage(errorMsg);
+          setStep('error');
+          return;
         }
 
         setStep('done');

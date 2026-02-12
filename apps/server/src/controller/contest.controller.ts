@@ -478,8 +478,32 @@ const deleteContest = async (req: Request, res: Response) => {
             });
         }
 
-        await prisma.contest.delete({
-            where: { id: id as string, organizerId: organizer_id },
+        // Delete all related records in a transaction
+        await prisma.$transaction(async (tx) => {
+            const contestId = id as string;
+
+            // Delete chapters (which will cascade delete tests due to onDelete: Cascade)
+            await tx.chapter.deleteMany({
+                where: { contestId },
+            });
+
+            // Delete publish jobs
+            await tx.contestPublishJob.deleteMany({
+                where: { contestId },
+            });
+
+            // Delete leaderboard entries
+            await tx.leaderboardEntry.deleteMany({
+                where: { contestId },
+            });
+
+            // UserContest and ContestCreationJob will be deleted automatically
+            // due to onDelete: Cascade, but we can be explicit if needed
+
+            // Finally, delete the contest
+            await tx.contest.delete({
+                where: { id: contestId, organizerId: organizer_id },
+            });
         });
 
         return res.status(200).json({
