@@ -1,6 +1,6 @@
 # DevBlitz
 
-A full-stack **coding contest platform** built with [Better-T-Stack](https://github.com/AmanVarshney01/create-better-t-stack). Organizers create contests from PRD documents; AI-generated test files run in a background worker; participants join contests, solve chapters, and submit results via the web app or CLI.
+A full-stack **coding contest platform**. Organizers create contests from PRD documents; AI-generated test files run in a background worker; participants join contests, solve chapters, and submit results via the web app or CLI.
 
 ---
 
